@@ -1,0 +1,146 @@
+import React, { useEffect, useState } from 'react';
+import { Plus, CheckCircle, Circle, X } from 'lucide-react';
+import { AnneeAcademique } from '../types';
+
+export const AnneesView: React.FC = () => {
+  const [annees, setAnnees] = useState<AnneeAcademique[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [showModal, setShowModal] = useState(false);
+  const [libelle, setLibelle] = useState('');
+
+  const fetchAnnees = async () => {
+    try {
+      const res = await fetch('/api/admin/annees');
+      const json = await res.json();
+      setAnnees(json);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAnnees();
+  }, []);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('/api/admin/annees', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ libelle })
+      });
+      const json = await res.json();
+      if (json.success) {
+        setShowModal(false);
+        setLibelle('');
+        fetchAnnees();
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleActivate = async (id: number) => {
+    try {
+      await fetch(`/api/admin/annees/${id}/activate`, { method: 'POST' });
+      fetchAnnees();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <div>
+          <h2 style={{ fontSize: 16, fontWeight: 700 }}>Gestion des Années Académiques</h2>
+          <p style={{ fontSize: 13, color: '#64748b' }}>Activez l'année en cours pour cloisonner les inscriptions et les notes.</p>
+        </div>
+        <button onClick={() => setShowModal(true)} className="btn btn-primary">
+          <Plus size={16} /> Nouvelle Année Académique
+        </button>
+      </div>
+
+      <div className="card">
+        <div className="table-responsive">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Libellé Année</th>
+                <th>Statut d'Activité</th>
+                <th style={{ textAlign: 'right' }}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={3} style={{ textAlign: 'center', padding: 20 }}>Chargement...</td></tr>
+              ) : (
+                annees.map((a) => (
+                  <tr key={a.id}>
+                    <td>
+                      <strong style={{ fontSize: 15, color: '#0f172a' }}>{a.libelle}</strong>
+                    </td>
+                    <td>
+                      {a.est_active === 1 ? (
+                        <span className="badge badge-success">
+                          <CheckCircle size={12} style={{ marginRight: 4 }} />
+                          Année Active en Cours
+                        </span>
+                      ) : (
+                        <span className="badge badge-secondary" style={{ color: '#64748b' }}>Inactive</span>
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      {a.est_active !== 1 && (
+                        <button
+                          onClick={() => handleActivate(a.id)}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          <Circle size={14} />
+                          <span>Définir comme Active</span>
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {showModal && (
+        <div className="modal-overlay active">
+          <div className="modal-card">
+            <div className="modal-header">
+              <h3 className="modal-title">Créer une Année Académique</h3>
+              <button onClick={() => setShowModal(false)} className="modal-close"><X size={20} /></button>
+            </div>
+            <form onSubmit={handleCreate}>
+              <div className="form-group">
+                <label className="form-label">Libellé (ex: 2026-2027) *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="2026-2027"
+                  className="form-input"
+                  value={libelle}
+                  onChange={(e) => setLibelle(e.target.value)}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 20 }}>
+                <button type="button" onClick={() => setShowModal(false)} className="btn btn-secondary">Annuler</button>
+                <button type="submit" className="btn btn-primary">Enregistrer</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
