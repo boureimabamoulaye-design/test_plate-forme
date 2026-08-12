@@ -510,15 +510,21 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                       <td><span className="badge badge-warning">{m.semestre_nom} ({m.semestre_code})</span></td>
                       <td>{m.professeur || 'Non renseigné'}</td>
                       <td style={{ textAlign: 'right' }}>
-                        <a
-                          href={`/uploads/${m.support_cours}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn btn-primary btn-sm"
-                        >
-                          <Download size={14} />
-                          <span>Télécharger Fichier</span>
-                        </a>
+                        {m.support_cours ? (
+                          <a
+                            href={`/uploads/${m.support_cours}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn btn-primary btn-sm"
+                          >
+                            <Download size={14} />
+                            <span>Télécharger Fichier</span>
+                          </a>
+                        ) : (
+                          <span className="badge" style={{ backgroundColor: '#f1f5f9', color: '#64748b', border: '1px solid #cbd5e1' }}>
+                            Support non encore joint
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ));

@@ -40,7 +40,227 @@ export function saveDatabase() {
     const data = db.export();
     const buffer = Buffer.from(data);
     fs.writeFileSync(DB_FILE_PATH, buffer);
+
+    try {
+      const dump = generateMySQLDump();
+      fs.writeFileSync(path.join(process.cwd(), 'univ_wamp_database.sql'), dump);
+    } catch (err) {
+      console.error('Erreur génération dump MySQL:', err);
+    }
   }
+}
+
+export function generateMySQLDump(): string {
+  if (!db) return '';
+  const tables = [
+    'administrateurs',
+    'annees_academiques',
+    'filieres',
+    'semestres',
+    'matieres',
+    'etudiants',
+    'inscriptions',
+    'reinscriptions',
+    'paiements',
+    'notes',
+    'bulletins',
+    'historique',
+    'corbeille',
+    'parametres'
+  ];
+
+  let sql = `-- ========================================================\n`;
+  sql += `-- SCRIPT COMPATIBLE WAMP SERVER / PHPMYADMIN / MYSQL\n`;
+  sql += `-- Base de Données Universitaire - Export du ${new Date().toLocaleString('fr-FR')}\n`;
+  sql += `-- ========================================================\n\n`;
+  sql += `CREATE DATABASE IF NOT EXISTS \`univ_db\` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n`;
+  sql += `USE \`univ_db\`;\n\n`;
+  sql += `SET FOREIGN_KEY_CHECKS=0;\n\n`;
+
+  sql += `-- 1. Table administrateurs\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`administrateurs\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`nom\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`prenom\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`email\` VARCHAR(255) NOT NULL UNIQUE,\n`;
+  sql += `  \`mot_de_passe\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`role\` VARCHAR(50) DEFAULT 'admin',\n`;
+  sql += `  \`date_creation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 2. Table annees_academiques\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`annees_academiques\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`libelle\` VARCHAR(100) NOT NULL UNIQUE,\n`;
+  sql += `  \`est_active\` INT DEFAULT 0,\n`;
+  sql += `  \`deleted_at\` DATETIME DEFAULT NULL,\n`;
+  sql += `  \`date_creation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 3. Table filieres\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`filieres\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`code\` VARCHAR(50) NOT NULL UNIQUE,\n`;
+  sql += `  \`nom\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`prix\` DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n`;
+  sql += `  \`deleted_at\` DATETIME DEFAULT NULL,\n`;
+  sql += `  \`date_creation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 4. Table semestres\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`semestres\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`code\` VARCHAR(50) NOT NULL UNIQUE,\n`;
+  sql += `  \`nom\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`deleted_at\` DATETIME DEFAULT NULL\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 5. Table matieres\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`matieres\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`code\` VARCHAR(50) NOT NULL,\n`;
+  sql += `  \`nom\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`filiere_id\` INT NOT NULL,\n`;
+  sql += `  \`semestre_id\` INT NOT NULL,\n`;
+  sql += `  \`professeur\` VARCHAR(255) DEFAULT NULL,\n`;
+  sql += `  \`type_ue\` VARCHAR(50) DEFAULT 'Majeure',\n`;
+  sql += `  \`credit\` INT DEFAULT 6,\n`;
+  sql += `  \`support_cours\` VARCHAR(255) DEFAULT NULL,\n`;
+  sql += `  \`deleted_at\` DATETIME DEFAULT NULL,\n`;
+  sql += `  \`date_creation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 6. Table etudiants\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`etudiants\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`matricule\` VARCHAR(100) NOT NULL UNIQUE,\n`;
+  sql += `  \`nom\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`prenom\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`annee_academique_id\` INT NOT NULL,\n`;
+  sql += `  \`date_naissance\` VARCHAR(50) DEFAULT NULL,\n`;
+  sql += `  \`lieu_naissance\` VARCHAR(255) DEFAULT NULL,\n`;
+  sql += `  \`sexe\` VARCHAR(10) NOT NULL DEFAULT 'M',\n`;
+  sql += `  \`telephone\` VARCHAR(50) DEFAULT NULL,\n`;
+  sql += `  \`email\` VARCHAR(255) DEFAULT NULL,\n`;
+  sql += `  \`tuteur\` VARCHAR(255) DEFAULT NULL,\n`;
+  sql += `  \`mot_de_passe\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`statut\` VARCHAR(50) DEFAULT 'actif',\n`;
+  sql += `  \`est_bloque\` INT DEFAULT 0,\n`;
+  sql += `  \`deleted_at\` DATETIME DEFAULT NULL,\n`;
+  sql += `  \`date_creation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 7. Table inscriptions\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`inscriptions\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`etudiant_id\` INT NOT NULL,\n`;
+  sql += `  \`filiere_id\` INT NOT NULL,\n`;
+  sql += `  \`annee_academique_id\` INT NOT NULL,\n`;
+  sql += `  \`date_inscription\` DATETIME DEFAULT CURRENT_TIMESTAMP,\n`;
+  sql += `  \`statut\` VARCHAR(50) DEFAULT 'valide',\n`;
+  sql += `  \`deleted_at\` DATETIME DEFAULT NULL\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 8. Table reinscriptions\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`reinscriptions\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`inscription_precedente_id\` INT NOT NULL,\n`;
+  sql += `  \`nouvelle_inscription_id\` INT NOT NULL,\n`;
+  sql += `  \`date_reinscription\` DATETIME DEFAULT CURRENT_TIMESTAMP,\n`;
+  sql += `  \`motif\` VARCHAR(255) DEFAULT 'Passage en année supérieure'\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 9. Table paiements\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`paiements\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`inscription_id\` INT NOT NULL,\n`;
+  sql += `  \`etudiant_id\` INT NOT NULL,\n`;
+  sql += `  \`montant\` DECIMAL(12,2) NOT NULL,\n`;
+  sql += `  \`date_paiement\` DATETIME DEFAULT CURRENT_TIMESTAMP,\n`;
+  sql += `  \`recu_num\` VARCHAR(100) DEFAULT NULL,\n`;
+  sql += `  \`deleted_at\` DATETIME DEFAULT NULL\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 10. Table notes\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`notes\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`etudiant_id\` INT NOT NULL,\n`;
+  sql += `  \`matiere_id\` INT NOT NULL,\n`;
+  sql += `  \`filiere_id\` INT NOT NULL,\n`;
+  sql += `  \`semestre_id\` INT NOT NULL,\n`;
+  sql += `  \`annee_academique_id\` INT NOT NULL,\n`;
+  sql += `  \`note_classe\` DECIMAL(5,2) DEFAULT 0.00,\n`;
+  sql += `  \`note_examen\` DECIMAL(5,2) DEFAULT 0.00,\n`;
+  sql += `  \`note\` DECIMAL(5,2) NOT NULL DEFAULT 0.00,\n`;
+  sql += `  \`deleted_at\` DATETIME DEFAULT NULL,\n`;
+  sql += `  \`date_saisie\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 11. Table bulletins\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`bulletins\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`etudiant_id\` INT NOT NULL,\n`;
+  sql += `  \`annee_academique_id\` INT NOT NULL,\n`;
+  sql += `  \`moyenne_s1\` DECIMAL(5,2) DEFAULT NULL,\n`;
+  sql += `  \`moyenne_s2\` DECIMAL(5,2) DEFAULT NULL,\n`;
+  sql += `  \`moyenne_annuelle\` DECIMAL(5,2) DEFAULT NULL,\n`;
+  sql += `  \`mention\` VARCHAR(100) DEFAULT NULL,\n`;
+  sql += `  \`decision_jury\` VARCHAR(100) DEFAULT NULL,\n`;
+  sql += `  \`date_generation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 12. Table historique\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`historique\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`utilisateur_type\` VARCHAR(50) NOT NULL DEFAULT 'admin',\n`;
+  sql += `  \`utilisateur_id\` INT DEFAULT NULL,\n`;
+  sql += `  \`utilisateur_nom\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`action\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`details\` TEXT DEFAULT NULL,\n`;
+  sql += `  \`ip\` VARCHAR(50) DEFAULT '127.0.0.1',\n`;
+  sql += `  \`date_action\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 13. Table corbeille\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`corbeille\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`table_origine\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`id_origine\` INT NOT NULL,\n`;
+  sql += `  \`donnees_json\` LONGTEXT NOT NULL,\n`;
+  sql += `  \`supprime_par\` VARCHAR(255) DEFAULT 'Admin',\n`;
+  sql += `  \`date_suppression\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  sql += `-- 14. Table parametres\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`parametres\` (\n`;
+  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
+  sql += `  \`cle\` VARCHAR(100) NOT NULL UNIQUE,\n`;
+  sql += `  \`valeur\` TEXT NOT NULL,\n`;
+  sql += `  \`description\` VARCHAR(255) DEFAULT NULL\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
+
+  for (const table of tables) {
+    try {
+      const rows = queryAll(`SELECT * FROM ${table}`);
+      if (rows.length > 0) {
+        sql += `-- Inserts pour \`${table}\`\n`;
+        for (const row of rows) {
+          const keys = Object.keys(row).map(k => `\`${k}\``).join(', ');
+          const values = Object.values(row).map(v => {
+            if (v === null || v === undefined) return 'NULL';
+            if (typeof v === 'number') return v;
+            const escaped = String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+            return `'${escaped}'`;
+          }).join(', ');
+          sql += `INSERT INTO \`${table}\` (${keys}) VALUES (${values});\n`;
+        }
+        sql += `\n`;
+      }
+    } catch {}
+  }
+
+  sql += `SET FOREIGN_KEY_CHECKS=1;\n`;
+  return sql;
 }
 
 export function queryAll<T = any>(sql: string, params: any[] = []): T[] {

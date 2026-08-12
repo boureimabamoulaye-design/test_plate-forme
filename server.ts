@@ -12,7 +12,8 @@ import {
   queryOne,
   executeRun,
   logHistory,
-  moveToTrash
+  moveToTrash,
+  generateMySQLDump
 } from './src/db.js';
 
 const app = express();
@@ -781,6 +782,20 @@ async function startServer() {
     res.json({ success: true });
   });
 
+  app.delete('/api/admin/notes/student', (req: Request, res: Response) => {
+    const { etudiant_id, annee_id, filiere_id, semestre_id } = req.body;
+    if (!etudiant_id || !annee_id || !filiere_id || !semestre_id) {
+      return res.status(400).json({ error: 'Paramètres manquants pour supprimer les notes.' });
+    }
+    const student = queryOne("SELECT * FROM etudiants WHERE id = ?", [Number(etudiant_id)]);
+    executeRun(
+      "DELETE FROM notes WHERE etudiant_id = ? AND annee_academique_id = ? AND filiere_id = ? AND semestre_id = ?",
+      [Number(etudiant_id), Number(annee_id), Number(filiere_id), Number(semestre_id)]
+    );
+    logHistory('admin', 1, 'Admin', 'Suppression Notes Étudiant', `Notes supprimées pour l'étudiant ${student?.nom || ''} ${student?.prenom || ''}`);
+    res.json({ success: true });
+  });
+
   // Historique API
   app.get('/api/admin/historique', (_req: Request, res: Response) => {
     const history = queryAll("SELECT * FROM historique ORDER BY date_action DESC LIMIT 100");
@@ -915,6 +930,19 @@ async function startServer() {
     res.json({ success: true });
   });
 
+  // Export MySQL Dump endpoint for WAMP
+  app.get('/api/admin/export-mysql', (_req: Request, res: Response) => {
+    try {
+      const sqlDump = generateMySQLDump();
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="univ_wamp_database.sql"');
+      res.send(sqlDump);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: 'Erreur lors de la génération du dump MySQL.' });
+    }
+  });
+
   // ==========================================
   // STUDENT SPACE ROUTES
   // ==========================================
@@ -997,10 +1025,10 @@ async function startServer() {
     if (!ins) return res.json([]);
 
     const matieres = queryAll(`
-      SELECT m.*, s.nom as semestre_nom
+      SELECT m.*, s.nom as semestre_nom, s.code as semestre_code
       FROM matieres m
       JOIN semestres s ON m.semestre_id = s.id
-      WHERE m.filiere_id = ? AND m.deleted_at IS NULL AND m.support_cours IS NOT NULL
+      WHERE m.filiere_id = ? AND m.deleted_at IS NULL
       ORDER BY s.code, m.code
     `, [ins.filiere_id]);
 

@@ -14,16 +14,16 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
   const [role, setRole] = useState<'admin' | 'student'>('admin');
 
   // Admin states
-  const [adminEmail, setAdminEmail] = useState('admin@univ.com');
-  const [adminPassword, setAdminPassword] = useState('admin123');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [adminError, setAdminError] = useState('');
   const [adminLoading, setAdminLoading] = useState(false);
 
   // Student states
   const [filieresList, setFilieresList] = useState<Filiere[]>([]);
   const [loginFiliereId, setLoginFiliereId] = useState('');
-  const [loginMatricule, setLoginMatricule] = useState('ETU-2025-001');
-  const [studentPassword, setStudentPassword] = useState('etudiant123');
+  const [loginMatricule, setLoginMatricule] = useState('');
+  const [studentPassword, setStudentPassword] = useState('');
   const [studentError, setStudentError] = useState('');
   const [studentLoading, setStudentLoading] = useState(false);
 
@@ -204,21 +204,6 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
               <LogIn size={18} />
               <span>{adminLoading ? 'Connexion en cours...' : 'Se Connecter à L\'Administration'}</span>
             </button>
-
-            <div
-              style={{
-                marginTop: 20,
-                padding: '10px 14px',
-                backgroundColor: '#f8fafc',
-                borderRadius: 12,
-                border: '1px solid #e2e8f0',
-                fontSize: 12,
-                color: '#64748b',
-                textAlign: 'center',
-              }}
-            >
-              Compte Démo Admin : <strong>admin@univ.com</strong> / <strong>admin123</strong>
-            </div>
           </form>
         )}
 
@@ -271,7 +256,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                 type="text"
                 required
                 className="form-input"
-                placeholder="ETU-2025-001"
+                placeholder="Ex: ETU-2025-001"
                 value={loginMatricule}
                 onChange={(e) => setLoginMatricule(e.target.value)}
               />
@@ -298,21 +283,6 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
               <User size={18} />
               <span>{studentLoading ? 'Connexion en cours...' : 'Accéder à Mon Espace Étudiant'}</span>
             </button>
-
-            <div
-              style={{
-                marginTop: 20,
-                padding: '10px 14px',
-                backgroundColor: '#f8fafc',
-                borderRadius: 12,
-                border: '1px solid #e2e8f0',
-                fontSize: 12,
-                color: '#64748b',
-                textAlign: 'center',
-              }}
-            >
-              Compte Démo Étudiant : <strong>ETU-2025-001</strong> / <strong>etudiant123</strong>
-            </div>
           </form>
         )}
       </div>
