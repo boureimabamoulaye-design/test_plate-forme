@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, ShieldCheck, X } from 'lucide-react';
+import { Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { AdminUser } from '../types';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 export const AdministrateursView: React.FC = () => {
+  const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -46,6 +48,23 @@ export const AdministrateursView: React.FC = () => {
     }
   };
 
+  const handleDelete = (admin: AdminUser) => {
+    confirmDelete({
+      title: 'Supprimer un administrateur',
+      message: `Voulez-vous vraiment supprimer le compte administrateur de ${admin.nom} ${admin.prenom} (${admin.email}) ?`,
+      confirmText: 'Supprimer l\'admin',
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/administrateurs/${admin.id}`, { method: 'DELETE' });
+        const json = await res.json();
+        if (json.success) {
+          fetchAdmins();
+        } else {
+          alert(json.error || 'Impossible de supprimer.');
+        }
+      }
+    });
+  };
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
@@ -67,11 +86,12 @@ export const AdministrateursView: React.FC = () => {
                 <th>Nom & Prénom</th>
                 <th>Adresse Email</th>
                 <th>Rôle</th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={4} style={{ textAlign: 'center', padding: 20 }}>Chargement...</td></tr>
+                <tr><td colSpan={5} style={{ textAlign: 'center', padding: 20 }}>Chargement...</td></tr>
               ) : (
                 admins.map((a) => (
                   <tr key={a.id}>
@@ -79,6 +99,16 @@ export const AdministrateursView: React.FC = () => {
                     <td style={{ fontWeight: 700 }}>{a.nom} {a.prenom}</td>
                     <td style={{ color: '#2563eb' }}>{a.email}</td>
                     <td><span className="badge badge-blue">{a.role || 'admin'}</span></td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button
+                        onClick={() => handleDelete(a)}
+                        className="btn btn-danger btn-sm"
+                        disabled={admins.length <= 1}
+                        title="Supprimer cet administrateur"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -95,7 +125,7 @@ export const AdministrateursView: React.FC = () => {
               <button onClick={() => setShowModal(false)} className="modal-close"><X size={20} /></button>
             </div>
             <form onSubmit={handleCreate}>
-              <div className="grid-2">
+              <div className="form-grid">
                 <div className="form-group">
                   <label className="form-label">Nom *</label>
                   <input
@@ -116,28 +146,28 @@ export const AdministrateursView: React.FC = () => {
                     onChange={(e) => setFormData({ ...formData, prenom: e.target.value })}
                   />
                 </div>
-              </div>
 
-              <div className="form-group">
-                <label className="form-label">Adresse Email *</label>
-                <input
-                  type="email"
-                  required
-                  className="form-input"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                />
-              </div>
+                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="form-label">Adresse Email *</label>
+                  <input
+                    type="email"
+                    required
+                    className="form-input"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  />
+                </div>
 
-              <div className="form-group">
-                <label className="form-label">Mot de Passe *</label>
-                <input
-                  type="password"
-                  required
-                  className="form-input"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                />
+                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="form-label">Mot de Passe *</label>
+                  <input
+                    type="password"
+                    required
+                    className="form-input"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  />
+                </div>
               </div>
 
               <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 20 }}>
@@ -148,6 +178,8 @@ export const AdministrateursView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <DeleteConfirmationModal />
     </div>
   );
 };

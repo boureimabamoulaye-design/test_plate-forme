@@ -231,17 +231,24 @@ async function startServer() {
   app.get('/api/admin/etudiants', (req: Request, res: Response) => {
     const search = req.query.q ? String(req.query.q).trim() : '';
     let sql = `
-      SELECT e.*, a.libelle as annee_academique_nom
+      SELECT e.*, a.libelle as annee_academique_nom, f.nom as filiere_nom, f.id as filiere_id
       FROM etudiants e
       LEFT JOIN annees_academiques a ON e.annee_academique_id = a.id
+      LEFT JOIN (
+        SELECT i1.* FROM inscriptions i1
+        INNER JOIN (
+          SELECT etudiant_id, MAX(id) as max_id FROM inscriptions WHERE deleted_at IS NULL GROUP BY etudiant_id
+        ) i2 ON i1.id = i2.max_id
+      ) i ON i.etudiant_id = e.id
+      LEFT JOIN filieres f ON i.filiere_id = f.id
       WHERE e.deleted_at IS NULL
     `;
     const params: any[] = [];
 
     if (search) {
-      sql += ` AND (e.matricule LIKE ? OR e.nom LIKE ? OR e.prenom LIKE ? OR e.email LIKE ? OR e.telephone LIKE ?)`;
+      sql += ` AND (e.matricule LIKE ? OR e.nom LIKE ? OR e.prenom LIKE ? OR e.email LIKE ? OR e.telephone LIKE ? OR f.nom LIKE ?)`;
       const term = `%${search}%`;
-      params.push(term, term, term, term, term);
+      params.push(term, term, term, term, term, term);
     }
 
     sql += ` ORDER BY e.id DESC`;
@@ -293,7 +300,7 @@ async function startServer() {
   app.put('/api/admin/etudiants/:id', (req: Request, res: Response) => {
     const id = Number(req.params.id);
     const {
-      nom, prenom, date_naissance, lieu_naissance, sexe, telephone, email, tuteur, mot_de_passe
+      nom, prenom, annee_academique_id, filiere_id, date_naissance, lieu_naissance, sexe, telephone, email, tuteur, mot_de_passe
     } = req.body;
 
     let sql = `UPDATE etudiants SET nom = ?, prenom = ?, date_naissance = ?, lieu_naissance = ?, sexe = ?, telephone = ?, email = ?, tuteur = ?`;
@@ -301,6 +308,11 @@ async function startServer() {
       nom.trim().toUpperCase(), prenom.trim(), date_naissance || null,
       lieu_naissance || null, sexe || 'M', telephone || null, email || null, tuteur || null
     ];
+
+    if (annee_academique_id) {
+      sql += `, annee_academique_id = ?`;
+      params.push(Number(annee_academique_id));
+    }
 
     if (mot_de_passe && mot_de_passe.trim() !== '') {
       sql += `, mot_de_passe = ?`;
@@ -311,7 +323,26 @@ async function startServer() {
     params.push(id);
 
     executeRun(sql, params);
-    logHistory('admin', 1, 'Admin', 'Modification Étudiant', `Mise à jour de l'étudiant ID ${id}`);
+
+    // Update or insert inscription if filiere_id or annee_academique_id is provided
+    if (filiere_id) {
+      const existingIns = queryOne("SELECT id FROM inscriptions WHERE etudiant_id = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1", [id]);
+      if (existingIns) {
+        executeRun("UPDATE inscriptions SET filiere_id = ?, annee_academique_id = ? WHERE id = ?", [
+          Number(filiere_id),
+          annee_academique_id ? Number(annee_academique_id) : 1,
+          existingIns.id
+        ]);
+      } else {
+        executeRun("INSERT INTO inscriptions (etudiant_id, filiere_id, annee_academique_id, statut) VALUES (?, ?, ?, 'valide')", [
+          id,
+          Number(filiere_id),
+          annee_academique_id ? Number(annee_academique_id) : 1
+        ]);
+      }
+    }
+
+    logHistory('admin', 1, 'Admin', 'Modification Étudiant', `Mise à jour des informations de l'étudiant ${nom} ${prenom} (ID ${id})`);
 
     res.json({ success: true });
   });
@@ -737,10 +768,29 @@ async function startServer() {
     res.json({ success: true, count: savedCount });
   });
 
+  app.delete('/api/admin/notes/reset', (req: Request, res: Response) => {
+    const { annee_id, filiere_id, semestre_id } = req.body;
+    if (!annee_id || !filiere_id || !semestre_id) {
+      return res.status(400).json({ error: 'Filtres invalides pour réinitialiser.' });
+    }
+    executeRun(
+      "DELETE FROM notes WHERE annee_academique_id = ? AND filiere_id = ? AND semestre_id = ?",
+      [Number(annee_id), Number(filiere_id), Number(semestre_id)]
+    );
+    logHistory('admin', 1, 'Admin', 'Réinitialisation Notes', `Notes effacées pour l'année ${annee_id}, filière ${filiere_id}, semestre ${semestre_id}`);
+    res.json({ success: true });
+  });
+
   // Historique API
   app.get('/api/admin/historique', (_req: Request, res: Response) => {
     const history = queryAll("SELECT * FROM historique ORDER BY date_action DESC LIMIT 100");
     res.json(history);
+  });
+
+  app.delete('/api/admin/historique', (_req: Request, res: Response) => {
+    executeRun("DELETE FROM historique");
+    logHistory('admin', 1, 'Admin', 'Purge Historique', "Historique des événements effacé.");
+    res.json({ success: true });
   });
 
   // Administrateurs API
@@ -757,6 +807,20 @@ async function startServer() {
     const hash = bcrypt.hashSync(password, 10);
     executeRun("INSERT INTO administrateurs (nom, prenom, email, mot_de_passe) VALUES (?, ?, ?, ?)", [nom.trim(), prenom.trim(), email.trim(), hash]);
     logHistory('admin', 1, 'Admin', 'Ajout Admin', `Création du compte administrateur pour ${email}`);
+    res.json({ success: true });
+  });
+
+  app.delete('/api/admin/administrateurs/:id', (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    const count = queryOne("SELECT COUNT(*) as cnt FROM administrateurs")?.cnt || 0;
+    if (count <= 1) {
+      return res.status(400).json({ error: 'Impossible de supprimer le dernier compte administrateur.' });
+    }
+    const admin = queryOne("SELECT * FROM administrateurs WHERE id = ?", [id]);
+    if (admin) {
+      executeRun("DELETE FROM administrateurs WHERE id = ?", [id]);
+      logHistory('admin', 1, 'Admin', 'Suppression Admin', `Suppression de l'administrateur ${admin.email}`);
+    }
     res.json({ success: true });
   });
 
@@ -779,6 +843,20 @@ async function startServer() {
     executeRun("UPDATE annees_academiques SET est_active = 0");
     executeRun("UPDATE annees_academiques SET est_active = 1 WHERE id = ?", [id]);
     logHistory('admin', 1, 'Admin', 'Activation Année', `Changement de l'année académique active (ID ${id})`);
+    res.json({ success: true });
+  });
+
+  app.delete('/api/admin/annees/:id', (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    const annee = queryOne("SELECT * FROM annees_academiques WHERE id = ?", [id]);
+    if (!annee) {
+      return res.status(404).json({ error: 'Année académique introuvable.' });
+    }
+    if (annee.est_active === 1) {
+      return res.status(400).json({ error: 'Impossible de supprimer l\'année académique active.' });
+    }
+    moveToTrash('annees_academiques', id, 'Admin');
+    logHistory('admin', 1, 'Admin', 'Suppression Année', `Mise en corbeille de l'année académique ${annee.libelle}`);
     res.json({ success: true });
   });
 
@@ -808,6 +886,18 @@ async function startServer() {
     executeRun("DELETE FROM corbeille WHERE id = ?", [id]);
     logHistory('admin', 1, 'Admin', 'Restauration Corbeille', `Restauration de l'élément ID ${item.id_origine} (${item.table_origine})`);
 
+    res.json({ success: true });
+  });
+
+  app.delete('/api/admin/corbeille/empty', (_req: Request, res: Response) => {
+    const items = queryAll("SELECT * FROM corbeille");
+    for (const item of items) {
+      try {
+        executeRun(`DELETE FROM ${item.table_origine} WHERE id = ?`, [item.id_origine]);
+      } catch {}
+    }
+    executeRun("DELETE FROM corbeille");
+    logHistory('admin', 1, 'Admin', 'Corbeille Vidée', "Corbeille entièrement vidée.");
     res.json({ success: true });
   });
 
@@ -850,6 +940,35 @@ async function startServer() {
     `, [user.id]);
 
     res.json({ student, inscription: activeInscription });
+  });
+
+  // Update Student Profile Details by Student
+  app.put('/api/student/profile', (req: Request, res: Response) => {
+    const user = getSessionUser(req);
+    if (!user || user.type !== 'etudiant') return res.status(401).json({ error: 'Non autorisé' });
+
+    const { date_naissance, lieu_naissance, sexe, telephone, email, tuteur } = req.body;
+
+    executeRun(`
+      UPDATE etudiants 
+      SET date_naissance = ?, lieu_naissance = ?, sexe = ?, telephone = ?, email = ?, tuteur = ?
+      WHERE id = ?
+    `, [
+      date_naissance || null,
+      lieu_naissance || null,
+      sexe || 'M',
+      telephone || null,
+      email || null,
+      tuteur || null,
+      user.id
+    ]);
+
+    const student = queryOne("SELECT * FROM etudiants WHERE id = ?", [user.id]);
+    const studentName = student ? `${student.nom} ${student.prenom}` : user.nom;
+
+    logHistory('etudiant', user.id, studentName, 'Mise à jour Profil Étudiant', `L'étudiant ${studentName} (${user.matricule || 'N/A'}) a mis à jour ses coordonnées personnelles`);
+
+    res.json({ success: true, message: 'Informations mises à jour avec succès.' });
   });
 
   // Change Password (with length constraint: min 6, max 10 chars)

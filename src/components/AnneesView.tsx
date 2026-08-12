@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, CheckCircle, Circle, X } from 'lucide-react';
+import { Plus, CheckCircle, Circle, Trash2, X } from 'lucide-react';
 import { AnneeAcademique } from '../types';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 export const AnneesView: React.FC = () => {
+  const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [annees, setAnnees] = useState<AnneeAcademique[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -53,6 +55,23 @@ export const AnneesView: React.FC = () => {
     }
   };
 
+  const handleDelete = (annee: AnneeAcademique) => {
+    confirmDelete({
+      title: 'Placer l\'année académique en corbeille',
+      message: `Voulez-vous vraiment supprimer l'année académique "${annee.libelle}" ? Elle sera déplacée dans la corbeille de recyclage.`,
+      confirmText: 'Mettre en corbeille',
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/annees/${annee.id}`, { method: 'DELETE' });
+        const json = await res.json();
+        if (json.success) {
+          fetchAnnees();
+        } else {
+          alert(json.error || 'Impossible de supprimer.');
+        }
+      }
+    });
+  };
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
@@ -95,15 +114,27 @@ export const AnneesView: React.FC = () => {
                       )}
                     </td>
                     <td style={{ textAlign: 'right' }}>
-                      {a.est_active !== 1 && (
-                        <button
-                          onClick={() => handleActivate(a.id)}
-                          className="btn btn-secondary btn-sm"
-                        >
-                          <Circle size={14} />
-                          <span>Définir comme Active</span>
-                        </button>
-                      )}
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                        {a.est_active !== 1 && (
+                          <>
+                            <button
+                              onClick={() => handleActivate(a.id)}
+                              className="btn btn-secondary btn-sm"
+                              title="Définir comme année active"
+                            >
+                              <Circle size={14} />
+                              <span>Définir comme Active</span>
+                            </button>
+                            <button
+                              onClick={() => handleDelete(a)}
+                              className="btn btn-danger btn-sm"
+                              title="Supprimer cette année (Corbeille)"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -141,6 +172,8 @@ export const AnneesView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <DeleteConfirmationModal />
     </div>
   );
 };

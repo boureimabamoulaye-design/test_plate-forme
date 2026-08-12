@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2, X } from 'lucide-react';
 import { Semestre } from '../types';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 export const SemestresView: React.FC = () => {
+  const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [semestres, setSemestres] = useState<Semestre[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -49,14 +51,16 @@ export const SemestresView: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('Voulez-vous supprimer ce semestre ?')) return;
-    try {
-      await fetch(`/api/admin/semestres/${id}`, { method: 'DELETE' });
-      fetchSemestres();
-    } catch (err) {
-      console.error(err);
-    }
+  const handleDelete = (semestre: Semestre) => {
+    confirmDelete({
+      title: 'Placer le semestre en corbeille',
+      message: `Voulez-vous vraiment supprimer le semestre "${semestre.nom}" (${semestre.code}) ? Il sera déplacé dans la corbeille.`,
+      confirmText: 'Mettre en corbeille',
+      onConfirm: async () => {
+        await fetch(`/api/admin/semestres/${semestre.id}`, { method: 'DELETE' });
+        fetchSemestres();
+      }
+    });
   };
 
   const openAdd = () => {
@@ -106,7 +110,7 @@ export const SemestresView: React.FC = () => {
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                         <button onClick={() => openEdit(s)} className="btn btn-secondary btn-sm"><Edit2 size={14} /></button>
-                        <button onClick={() => handleDelete(s.id)} className="btn btn-danger btn-sm"><Trash2 size={14} /></button>
+                        <button onClick={() => handleDelete(s)} className="btn btn-danger btn-sm"><Trash2 size={14} /></button>
                       </div>
                     </td>
                   </tr>
@@ -153,6 +157,8 @@ export const SemestresView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <DeleteConfirmationModal />
     </div>
   );
 };

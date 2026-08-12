@@ -185,7 +185,24 @@ export const ReinscriptionView: React.FC = () => {
             />
           </div>
 
-          <div style={{ marginTop: 24, textAlign: 'right' }}>
+          {message && (
+            <div style={{
+              padding: 14,
+              borderRadius: 8,
+              marginTop: 16,
+              fontWeight: 600,
+              backgroundColor: message.type === 'success' ? '#ecfdf5' : '#fef2f2',
+              border: `1px solid ${message.type === 'success' ? '#86efac' : '#fca5a5'}`,
+              color: message.type === 'success' ? '#166534' : '#991b1b',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8
+            }}>
+              {message.text}
+            </div>
+          )}
+
+          <div style={{ marginTop: 20, textAlign: 'right' }}>
             <button type="submit" className="btn btn-primary btn-lg">
               <span>Valider la Réinscription</span>
               <ArrowRight size={16} />

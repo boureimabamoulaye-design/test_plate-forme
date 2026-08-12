@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, History, Edit, Trash2, Search, X } from 'lucide-react';
 import { InscriptionPaiement } from '../types';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 export const PaiementsView: React.FC = () => {
+  const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [inscriptions, setInscriptions] = useState<InscriptionPaiement[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -20,15 +22,15 @@ export const PaiementsView: React.FC = () => {
   const [editingPayment, setEditingPayment] = useState<{ id: number; montant: number; recu_num: string } | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
 
-  const fetchPaiements = async () => {
+  const fetchPaiements = async (selectedId?: number) => {
     try {
       const res = await fetch('/api/admin/paiements');
-      const json = await res.json();
+      const json: InscriptionPaiement[] = await res.json();
       setInscriptions(json);
 
-      // Refresh selectedIns if currently open
-      if (selectedIns) {
-        const updated = json.find((item: InscriptionPaiement) => item.inscription_id === selectedIns.inscription_id);
+      const targetId = selectedId !== undefined ? selectedId : selectedIns?.inscription_id;
+      if (targetId !== undefined) {
+        const updated = json.find((item: InscriptionPaiement) => item.inscription_id === targetId);
         if (updated) setSelectedIns(updated);
       }
     } catch (err) {
@@ -88,7 +90,7 @@ export const PaiementsView: React.FC = () => {
       if (json.success) {
         setShowEditModal(false);
         setEditingPayment(null);
-        await fetchPaiements();
+        await fetchPaiements(selectedIns?.inscription_id);
       } else {
         alert(json.error || 'Erreur lors de la modification.');
       }
@@ -97,22 +99,23 @@ export const PaiementsView: React.FC = () => {
     }
   };
 
-  const handleDeletePayment = async (paymentId: number) => {
-    if (!window.confirm('Êtes-vous sûr de vouloir annuler/supprimer ce versement ?')) return;
-
-    try {
-      const res = await fetch(`/api/admin/paiements/${paymentId}`, {
-        method: 'DELETE'
-      });
-      const json = await res.json();
-      if (json.success) {
-        await fetchPaiements();
-      } else {
-        alert(json.error || 'Erreur lors de la suppression.');
+  const handleDeletePayment = (paymentId: number, montant: number, recuNum: string) => {
+    confirmDelete({
+      title: 'Annuler / Supprimer un versement',
+      message: `Voulez-vous vraiment annuler le versement de ${montant.toLocaleString()} FCFA (Reçu N° ${recuNum}) ? Le solde restant de l'étudiant sera réajusté.`,
+      confirmText: 'Annuler ce versement',
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/paiements/${paymentId}`, {
+          method: 'DELETE'
+        });
+        const json = await res.json();
+        if (json.success) {
+          await fetchPaiements(selectedIns?.inscription_id);
+        } else {
+          alert(json.error || 'Erreur lors de la suppression.');
+        }
       }
-    } catch (err) {
-      console.error(err);
-    }
+    });
   };
 
   const openAddPayment = (ins: InscriptionPaiement) => {
@@ -465,7 +468,7 @@ export const PaiementsView: React.FC = () => {
                               <span>Modifier</span>
                             </button>
                             <button
-                              onClick={() => handleDeletePayment(p.id)}
+                              onClick={() => handleDeletePayment(p.id, p.montant, p.recu_num || 'N/A')}
                               className="btn btn-danger btn-sm"
                               title="Annuler/Supprimer ce versement"
                             >
@@ -531,6 +534,8 @@ export const PaiementsView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <DeleteConfirmationModal />
     </div>
   );
 };

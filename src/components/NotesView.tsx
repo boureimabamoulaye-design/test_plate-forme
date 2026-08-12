@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Save, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Save, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
 import { AnneeAcademique, Filiere, Semestre, Matiere } from '../types';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 interface StudentGradeRow {
   id: number;
@@ -11,6 +12,7 @@ interface StudentGradeRow {
 }
 
 export const NotesView: React.FC = () => {
+  const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [annees, setAnnees] = useState<AnneeAcademique[]>([]);
   const [filieres, setFilieres] = useState<Filiere[]>([]);
   const [semestres, setSemestres] = useState<Semestre[]>([]);
@@ -150,6 +152,31 @@ export const NotesView: React.FC = () => {
     }
   };
 
+  const handleResetNotes = () => {
+    confirmDelete({
+      title: 'Effacer les notes du semestre',
+      message: 'Voulez-vous vraiment effacer TOUTES les notes enregistrées pour cette filière, ce semestre et cette année académique ? Cette action réinitialisera la grille de notes.',
+      confirmText: 'Effacer toutes les notes',
+      onConfirm: async () => {
+        const res = await fetch('/api/admin/notes/reset', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            annee_id: Number(selectedAnnee),
+            filiere_id: Number(selectedFiliere),
+            semestre_id: Number(selectedSemestre)
+          })
+        });
+        const json = await res.json();
+        if (json.success) {
+          fetchGrid();
+        } else {
+          alert(json.error || 'Erreur lors de la réinitialisation.');
+        }
+      }
+    });
+  };
+
   const renderStudentTable = (students: StudentGradeRow[], title: string, titleColor: string) => (
     <div style={{ marginBottom: 20 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: titleColor, marginBottom: 8 }}>
@@ -281,10 +308,18 @@ export const NotesView: React.FC = () => {
             </div>
           </div>
 
-          <button onClick={handleSaveAll} disabled={saving} className="btn btn-primary">
-            <Save size={16} />
-            <span>{saving ? 'Enregistrement...' : 'Enregistrer les Notes (40%/60%)'}</span>
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {avecNotes.length > 0 && (
+              <button onClick={handleResetNotes} className="btn btn-danger">
+                <Trash2 size={16} />
+                <span>Effacer les Notes</span>
+              </button>
+            )}
+            <button onClick={handleSaveAll} disabled={saving} className="btn btn-primary">
+              <Save size={16} />
+              <span>{saving ? 'Enregistrement...' : 'Enregistrer les Notes (40%/60%)'}</span>
+            </button>
+          </div>
         </div>
 
         {matieres.length === 0 ? (
@@ -299,6 +334,8 @@ export const NotesView: React.FC = () => {
           </div>
         )}
       </div>
+
+      <DeleteConfirmationModal />
     </div>
   );
 };

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Search, Plus, Eye, Edit2, Trash2, Lock, Unlock, X } from 'lucide-react';
 import { Etudiant, AnneeAcademique, Filiere } from '../types';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 export const EtudiantsView: React.FC = () => {
+  const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [etudiants, setEtudiants] = useState<Etudiant[]>([]);
   const [annees, setAnnees] = useState<AnneeAcademique[]>([]);
   const [filieres, setFilieres] = useState<Filiere[]>([]);
@@ -123,14 +125,16 @@ export const EtudiantsView: React.FC = () => {
     }
   };
 
-  const handleDeleteStudent = async (id: number) => {
-    if (!confirm('Voulez-vous vraiment placer cet étudiant dans la corbeille ?')) return;
-    try {
-      await fetch(`/api/admin/etudiants/${id}`, { method: 'DELETE' });
-      fetchEtudiants(searchQuery);
-    } catch (err) {
-      console.error(err);
-    }
+  const handleDeleteStudent = (student: Etudiant) => {
+    confirmDelete({
+      title: 'Placer l\'étudiant en corbeille',
+      message: `Voulez-vous vraiment supprimer l'étudiant ${student.nom} ${student.prenom} (${student.matricule}) ? Il sera placé dans la corbeille de recyclage.`,
+      confirmText: 'Mettre en corbeille',
+      onConfirm: async () => {
+        await fetch(`/api/admin/etudiants/${student.id}`, { method: 'DELETE' });
+        fetchEtudiants(searchQuery);
+      }
+    });
   };
 
   const handleToggleBlock = async (id: number) => {
@@ -151,7 +155,7 @@ export const EtudiantsView: React.FC = () => {
       nom: student.nom,
       prenom: student.prenom,
       annee_academique_id: String(student.annee_academique_id),
-      filiere_id: '',
+      filiere_id: String((student as any).filiere_id || (filieres[0]?.id ? String(filieres[0].id) : '')),
       date_naissance: student.date_naissance || '',
       lieu_naissance: student.lieu_naissance || '',
       sexe: student.sexe || 'M',
@@ -191,6 +195,7 @@ export const EtudiantsView: React.FC = () => {
               <tr>
                 <th>Matricule</th>
                 <th>Nom & Prénom</th>
+                <th>Filière</th>
                 <th>Année Académique</th>
                 <th>Sexe</th>
                 <th>Téléphone / Email</th>
@@ -201,9 +206,9 @@ export const EtudiantsView: React.FC = () => {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 20 }}>Chargement...</td></tr>
+                <tr><td colSpan={9} style={{ textAlign: 'center', padding: 20 }}>Chargement...</td></tr>
               ) : etudiants.length === 0 ? (
-                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 20 }}>Aucun étudiant trouvé.</td></tr>
+                <tr><td colSpan={9} style={{ textAlign: 'center', padding: 20 }}>Aucun étudiant trouvé.</td></tr>
               ) : (
                 etudiants.map((e) => (
                   <tr key={e.id}>
@@ -212,6 +217,9 @@ export const EtudiantsView: React.FC = () => {
                     </td>
                     <td>
                       <div style={{ fontWeight: 700 }}>{e.nom} {e.prenom}</div>
+                    </td>
+                    <td>
+                      <span className="badge badge-warning">{(e as any).filiere_nom || 'Non inscrit'}</span>
                     </td>
                     <td>{e.annee_academique_nom || 'N/A'}</td>
                     <td>
@@ -255,7 +263,7 @@ export const EtudiantsView: React.FC = () => {
                           {e.est_bloque === 1 ? <Unlock size={14} /> : <Lock size={14} />}
                         </button>
                         <button
-                          onClick={() => handleDeleteStudent(e.id)}
+                          onClick={() => handleDeleteStudent(e)}
                           className="btn btn-danger btn-sm"
                           title="Supprimer (Corbeille)"
                         >
@@ -529,6 +537,7 @@ export const EtudiantsView: React.FC = () => {
             </div>
             <div style={{ fontSize: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div><strong>Matricule :</strong> {selectedStudent.matricule}</div>
+              <div><strong>Filière Inscrite :</strong> {(selectedStudent as any).filiere_nom || 'Non inscrite'}</div>
               <div><strong>Année Académique :</strong> {selectedStudent.annee_academique_nom}</div>
               <div><strong>Date & Lieu de Naissance :</strong> {selectedStudent.date_naissance || 'N/A'} à {selectedStudent.lieu_naissance || 'N/A'}</div>
               <div><strong>Sexe :</strong> {selectedStudent.sexe === 'M' ? 'Masculin' : 'Féminin'}</div>
@@ -543,6 +552,8 @@ export const EtudiantsView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <DeleteConfirmationModal />
     </div>
   );
 };

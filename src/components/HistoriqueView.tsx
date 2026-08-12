@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { ActionHistorique } from '../types';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 export const HistoriqueView: React.FC = () => {
+  const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [history, setHistory] = useState<ActionHistorique[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -17,17 +20,37 @@ export const HistoriqueView: React.FC = () => {
     }
   };
 
+  const handleClearHistory = () => {
+    confirmDelete({
+      title: 'Effacer l\'historique des actions',
+      message: 'Voulez-vous vraiment réinitialiser et purger l\'intégralité du journal de traçabilité des actions ?',
+      confirmText: 'Purger l\'historique',
+      onConfirm: async () => {
+        await fetch('/api/admin/historique', { method: 'DELETE' });
+        fetchHistory();
+      }
+    });
+  };
+
   useEffect(() => {
     fetchHistory();
   }, []);
 
   return (
     <div>
-      <div style={{ marginBottom: 20 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700 }}>Journal d'Historique des Actions</h2>
-        <p style={{ fontSize: 13, color: '#64748b' }}>
-          Traçabilité complète des événements : connexions, ajouts, modifications, suppressions, paiements, notes, réinscriptions et blocages.
-        </p>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <div>
+          <h2 style={{ fontSize: 16, fontWeight: 700 }}>Journal d'Historique des Actions</h2>
+          <p style={{ fontSize: 13, color: '#64748b' }}>
+            Traçabilité complète des événements : connexions, ajouts, modifications, suppressions, paiements, notes, réinscriptions et blocages.
+          </p>
+        </div>
+        {history.length > 0 && (
+          <button onClick={handleClearHistory} className="btn btn-danger btn-sm">
+            <Trash2 size={16} />
+            <span>Effacer l'Historique</span>
+          </button>
+        )}
       </div>
 
       <div className="card">
@@ -70,6 +93,8 @@ export const HistoriqueView: React.FC = () => {
           </table>
         </div>
       </div>
+
+      <DeleteConfirmationModal />
     </div>
   );
 };

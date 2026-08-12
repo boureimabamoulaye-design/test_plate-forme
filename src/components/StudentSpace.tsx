@@ -11,7 +11,9 @@ import {
   Download,
   AlertCircle,
   KeyRound,
-  CheckCircle2
+  CheckCircle2,
+  Filter,
+  X
 } from 'lucide-react';
 import { Filiere } from '../types';
 
@@ -39,10 +41,77 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
   const [examenData, setExamenData] = useState<any>(null);
   const [programmeData, setProgrammeData] = useState<any>(null);
 
+  // Semestre Filter State
+  const [semestresList, setSemestresList] = useState<any[]>([]);
+  const [selectedSemestre, setSelectedSemestre] = useState<string>('ALL');
+
   // Password change form
   const [newPassword, setNewPassword] = useState('');
   const [passSuccess, setPassSuccess] = useState(false);
   const [passError, setPassError] = useState('');
+
+  // Profile Edit form
+  const [showEditProfileModal, setShowEditProfileModal] = useState(false);
+  const [profileSuccess, setProfileSuccess] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileFormData, setProfileFormData] = useState({
+    date_naissance: '',
+    lieu_naissance: '',
+    sexe: 'M',
+    telephone: '',
+    email: '',
+    tuteur: ''
+  });
+
+  useEffect(() => {
+    if (profileData?.student) {
+      setProfileFormData({
+        date_naissance: profileData.student.date_naissance || '',
+        lieu_naissance: profileData.student.lieu_naissance || '',
+        sexe: profileData.student.sexe || 'M',
+        telephone: profileData.student.telephone || '',
+        email: profileData.student.email || '',
+        tuteur: profileData.student.tuteur || ''
+      });
+    }
+  }, [profileData]);
+
+  const handleUpdateProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileSuccess(false);
+    setProfileError('');
+    try {
+      const res = await fetch('/api/student/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(profileFormData)
+      });
+      const json = await res.json();
+      if (json.success) {
+        setProfileSuccess(true);
+        setShowEditProfileModal(false);
+        if (token) loadAllStudentData(token);
+      } else {
+        setProfileError(json.error || 'Erreur lors de la mise à jour.');
+      }
+    } catch (err) {
+      console.error(err);
+      setProfileError('Erreur de connexion.');
+    }
+  };
+
+  const fetchSemestres = async () => {
+    try {
+      const res = await fetch('/api/admin/semestres');
+      const json = await res.json();
+      setSemestresList(json);
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const fetchFilieresForLogin = async () => {
     try {
@@ -108,6 +177,7 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
 
   useEffect(() => {
     fetchFilieresForLogin();
+    fetchSemestres();
     verifySession();
   }, []);
 
@@ -170,6 +240,56 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
       setPassError('Erreur serveur.');
     }
   };
+
+  const availableSemestres = semestresList.length > 0 ? semestresList : [
+    { id: 1, code: 'S1', nom: 'Semestre 1' },
+    { id: 2, code: 'S2', nom: 'Semestre 2' },
+    { id: 3, code: 'S3', nom: 'Semestre 3' },
+    { id: 4, code: 'S4', nom: 'Semestre 4' },
+    { id: 5, code: 'S5', nom: 'Semestre 5' },
+    { id: 6, code: 'S6', nom: 'Semestre 6' }
+  ];
+
+  const renderSemesterFilter = () => (
+    <div style={{
+      backgroundColor: '#ffffff',
+      borderRadius: 12,
+      padding: '12px 18px',
+      marginBottom: 20,
+      border: '1px solid #cbd5e1',
+      boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: 12
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ padding: 6, backgroundColor: '#eff6ff', borderRadius: 8, color: '#2563eb', display: 'flex' }}>
+          <Filter size={18} />
+        </div>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>Filtrer par Semestre</div>
+          <div style={{ fontSize: 12, color: '#64748b' }}>Sélectionnez un semestre pour restreindre l'affichage</div>
+        </div>
+      </div>
+      <div style={{ minWidth: 220 }}>
+        <select
+          className="form-select"
+          style={{ margin: 0, padding: '8px 14px', fontSize: 13, fontWeight: 700, borderColor: '#2563eb', color: '#1e293b' }}
+          value={selectedSemestre}
+          onChange={(e) => setSelectedSemestre(e.target.value)}
+        >
+          <option value="ALL">🎓 Tous les semestres</option>
+          {availableSemestres.map((s: any) => (
+            <option key={s.id || s.code} value={s.code}>
+              {s.code} - {s.nom}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
 
   // IF NOT LOGGED IN -> Show Student Login Form
   if (!token) {
@@ -270,9 +390,26 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
       {currentTab === 'profil' && (
         <div className="grid-2">
           <div className="card">
-            <div className="card-header">
+            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 className="card-title">Informations Personnelles</h2>
+              {profileData?.student && (
+                <button
+                  type="button"
+                  onClick={() => setShowEditProfileModal(true)}
+                  className="btn btn-secondary btn-sm"
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}
+                >
+                  ✏️ Modifier mes coordonnées
+                </button>
+              )}
             </div>
+
+            {profileSuccess && (
+              <div style={{ padding: 12, backgroundColor: '#ecfdf5', color: '#166534', borderRadius: 8, marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
+                ✓ Vos informations ont été mises à jour avec succès et sont désormais transmises à l'administration.
+              </div>
+            )}
+
             {profileData?.student ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 14 }}>
                 <div><strong>Matricule :</strong> <span style={{ color: '#2563eb', fontWeight: 700 }}>{profileData.student.matricule}</span></div>
@@ -332,9 +469,10 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
       {/* 2. Supports de Cours */}
       {currentTab === 'supports' && (
         <div className="card">
-          <div className="card-header">
+          <div className="card-header" style={{ marginBottom: 16 }}>
             <h2 className="card-title">Supports de Cours de Ma Filière</h2>
           </div>
+          {renderSemesterFilter()}
           <div className="table-responsive">
             <table className="data-table">
               <thead>
@@ -347,14 +485,29 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                 </tr>
               </thead>
               <tbody>
-                {supportsData.length === 0 ? (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: 20 }}>Aucun support disponible actuellement pour votre filière.</td></tr>
-                ) : (
-                  supportsData.map((m) => (
+                {(() => {
+                  const filteredSupports = supportsData.filter((m: any) => {
+                    if (selectedSemestre === 'ALL') return true;
+                    return m.semestre_code === selectedSemestre || (m.semestre_nom && m.semestre_nom.toLowerCase().includes(selectedSemestre.toLowerCase()));
+                  });
+
+                  if (filteredSupports.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={5} style={{ textAlign: 'center', padding: 20 }}>
+                          {selectedSemestre === 'ALL'
+                            ? 'Aucun support disponible actuellement pour votre filière.'
+                            : `Aucun support disponible pour le semestre ${selectedSemestre}.`}
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  return filteredSupports.map((m: any) => (
                     <tr key={m.id}>
                       <td><strong style={{ color: '#2563eb' }}>{m.code}</strong></td>
                       <td style={{ fontWeight: 600 }}>{m.nom}</td>
-                      <td><span className="badge badge-warning">{m.semestre_nom}</span></td>
+                      <td><span className="badge badge-warning">{m.semestre_nom} ({m.semestre_code})</span></td>
                       <td>{m.professeur || 'Non renseigné'}</td>
                       <td style={{ textAlign: 'right' }}>
                         <a
@@ -368,8 +521,8 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                         </a>
                       </td>
                     </tr>
-                  ))
-                )}
+                  ));
+                })()}
               </tbody>
             </table>
           </div>
@@ -424,6 +577,9 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
             </div>
           )}
 
+          {/* Semester Filter Dropdown */}
+          {renderSemesterFilter()}
+
           {/* Classic Multi-Column Table (No Cubes/Cards) */}
           <div className="table-responsive" style={{ marginBottom: 0 }}>
             <table style={{
@@ -445,14 +601,26 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                 </tr>
               </thead>
               <tbody>
-                {!bulletinData?.notes || bulletinData.notes.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>
-                      Aucune note saisie pour le moment.
-                    </td>
-                  </tr>
-                ) : (
-                  bulletinData.notes.map((n: any, idx: number) => {
+                {(() => {
+                  const allNotes = bulletinData?.notes || [];
+                  const filteredNotes = allNotes.filter((n: any) => {
+                    if (selectedSemestre === 'ALL') return true;
+                    return n.semestre_code === selectedSemestre || (n.semestre_nom && n.semestre_nom.toLowerCase().includes(selectedSemestre.toLowerCase()));
+                  });
+
+                  if (filteredNotes.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={7} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>
+                          {selectedSemestre === 'ALL'
+                            ? 'Aucune note saisie pour le moment.'
+                            : `Aucune note disponible pour le semestre ${selectedSemestre}.`}
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  return filteredNotes.map((n: any, idx: number) => {
                     const nc = n.note_classe !== undefined && n.note_classe !== null ? n.note_classe : n.note;
                     const ne = n.note_examen !== undefined && n.note_examen !== null ? n.note_examen : n.note;
                     const mg = n.moyenne_generale !== undefined ? n.moyenne_generale : n.note;
@@ -497,8 +665,8 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                         </td>
                       </tr>
                     );
-                  })
-                )}
+                  });
+                })()}
               </tbody>
 
               {/* Tabular Footer Summary Rows */}
@@ -678,6 +846,8 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
             </div>
           </div>
 
+          {renderSemesterFilter()}
+
           {/* Table 1 : Bilan Récapitulatif des Examens */}
           <div className="table-responsive" style={{ marginBottom: 24 }}>
             <table className="data-table">
@@ -774,23 +944,40 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                     </tr>
                   </thead>
                   <tbody>
-                    {bulletinData.notes.map((n: any) => (
-                      <tr key={n.id}>
-                        <td><strong style={{ color: '#2563eb' }}>{n.matiere_code}</strong></td>
-                        <td style={{ fontWeight: 600 }}>{n.matiere_nom}</td>
-                        <td style={{ textAlign: 'center' }}>{n.semestre_code}</td>
-                        <td style={{ textAlign: 'center', fontWeight: 800, color: n.note >= 10 ? '#15803d' : '#b91c1c' }}>
-                          {Number(n.note).toFixed(2)}
-                        </td>
-                        <td style={{ textAlign: 'center' }}>
-                          {n.note >= 10 ? (
-                            <span className="badge badge-success">Validé</span>
-                          ) : (
-                            <span className="badge badge-danger">Ajourné</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {(() => {
+                      const filteredExams = bulletinData.notes.filter((n: any) => {
+                        if (selectedSemestre === 'ALL') return true;
+                        return n.semestre_code === selectedSemestre || (n.semestre_nom && n.semestre_nom.toLowerCase().includes(selectedSemestre.toLowerCase()));
+                      });
+
+                      if (filteredExams.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={5} style={{ textAlign: 'center', padding: 16, color: '#64748b' }}>
+                              Aucun examen enregistré pour le semestre {selectedSemestre}.
+                            </td>
+                          </tr>
+                        );
+                      }
+
+                      return filteredExams.map((n: any) => (
+                        <tr key={n.id}>
+                          <td><strong style={{ color: '#2563eb' }}>{n.matiere_code}</strong></td>
+                          <td style={{ fontWeight: 600 }}>{n.matiere_nom}</td>
+                          <td style={{ textAlign: 'center' }}>{n.semestre_code}</td>
+                          <td style={{ textAlign: 'center', fontWeight: 800, color: n.note >= 10 ? '#15803d' : '#b91c1c' }}>
+                            {Number(n.note).toFixed(2)}
+                          </td>
+                          <td style={{ textAlign: 'center' }}>
+                            {n.note >= 10 ? (
+                              <span className="badge badge-success">Validé</span>
+                            ) : (
+                              <span className="badge badge-danger">Ajourné</span>
+                            )}
+                          </td>
+                        </tr>
+                      ));
+                    })()}
                   </tbody>
                 </table>
               </div>
@@ -808,10 +995,26 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
             </h2>
           </div>
 
-          {Object.keys(programmeData?.matieres_by_semestre || {}).length === 0 ? (
-            <div className="card">Aucune matière enregistrée dans le programme.</div>
-          ) : (
-            Object.entries(programmeData.matieres_by_semestre).map(([semName, mats]: [string, any]) => (
+          {renderSemesterFilter()}
+
+          {(() => {
+            const allSemEntries = Object.entries(programmeData?.matieres_by_semestre || {});
+            const filteredSemEntries = allSemEntries.filter(([semName]) => {
+              if (selectedSemestre === 'ALL') return true;
+              return semName.toLowerCase().includes(selectedSemestre.toLowerCase()) || semName.includes(selectedSemestre);
+            });
+
+            if (filteredSemEntries.length === 0) {
+              return (
+                <div className="card">
+                  {selectedSemestre === 'ALL'
+                    ? 'Aucune matière enregistrée dans le programme.'
+                    : `Aucune matière enregistrée pour le semestre ${selectedSemestre}.`}
+                </div>
+              );
+            }
+
+            return filteredSemEntries.map(([semName, mats]: [string, any]) => (
               <div key={semName} className="card" style={{ marginBottom: 20 }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12, color: '#2563eb' }}>{semName}</h3>
                 <div className="table-responsive">
@@ -835,8 +1038,104 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                   </table>
                 </div>
               </div>
-            ))
-          )}
+            ));
+          })()}
+        </div>
+      )}
+
+      {/* Edit Personal Profile Modal */}
+      {showEditProfileModal && (
+        <div className="modal-overlay active">
+          <div className="modal-card">
+            <div className="modal-header">
+              <h3 className="modal-title">Mettre à jour mes informations personnelles</h3>
+              <button onClick={() => setShowEditProfileModal(false)} className="modal-close"><X size={20} /></button>
+            </div>
+
+            {profileError && (
+              <div style={{ padding: 12, backgroundColor: '#fef2f2', color: '#dc2626', borderRadius: 8, marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
+                {profileError}
+              </div>
+            )}
+
+            <form onSubmit={handleUpdateProfile}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label">Date de Naissance</label>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={profileFormData.date_naissance}
+                    onChange={(e) => setProfileFormData({ ...profileFormData, date_naissance: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Lieu de Naissance</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Ex: Bamako"
+                    value={profileFormData.lieu_naissance}
+                    onChange={(e) => setProfileFormData({ ...profileFormData, lieu_naissance: e.target.value })}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Sexe</label>
+                  <select
+                    className="form-select"
+                    value={profileFormData.sexe}
+                    onChange={(e) => setProfileFormData({ ...profileFormData, sexe: e.target.value })}
+                  >
+                    <option value="M">Masculin (M)</option>
+                    <option value="F">Féminin (F)</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Téléphone</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="+223 00 00 00 00"
+                    value={profileFormData.telephone}
+                    onChange={(e) => setProfileFormData({ ...profileFormData, telephone: e.target.value })}
+                  />
+                </div>
+
+                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="form-label">Adresse Email</label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    placeholder="etudiant@exemple.com"
+                    value={profileFormData.email}
+                    onChange={(e) => setProfileFormData({ ...profileFormData, email: e.target.value })}
+                  />
+                </div>
+
+                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="form-label">Nom du Tuteur Légal / Parent</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Nom complet du tuteur"
+                    value={profileFormData.tuteur}
+                    onChange={(e) => setProfileFormData({ ...profileFormData, tuteur: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 20 }}>
+                <button type="button" onClick={() => setShowEditProfileModal(false)} className="btn btn-secondary">
+                  Annuler
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  Enregistrer & Transmettre à l'Admin
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

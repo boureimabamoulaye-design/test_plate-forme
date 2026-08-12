@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2, FileText, Upload, X } from 'lucide-react';
 import { Matiere, Filiere, Semestre } from '../types';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 export const MatieresView: React.FC = () => {
+  const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [matieres, setMatieres] = useState<Matiere[]>([]);
   const [filieres, setFilieres] = useState<Filiere[]>([]);
   const [semestres, setSemestres] = useState<Semestre[]>([]);
@@ -89,14 +91,16 @@ export const MatieresView: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('Voulez-vous supprimer cette matière ?')) return;
-    try {
-      await fetch(`/api/admin/matieres/${id}`, { method: 'DELETE' });
-      fetchMatieres();
-    } catch (err) {
-      console.error(err);
-    }
+  const handleDelete = (matiere: Matiere) => {
+    confirmDelete({
+      title: 'Placer la matière en corbeille',
+      message: `Voulez-vous vraiment supprimer la matière "${matiere.nom}" (${matiere.code}) ? Elle sera transférée dans la corbeille.`,
+      confirmText: 'Mettre en corbeille',
+      onConfirm: async () => {
+        await fetch(`/api/admin/matieres/${matiere.id}`, { method: 'DELETE' });
+        fetchMatieres();
+      }
+    });
   };
 
   const openAdd = () => {
@@ -193,7 +197,7 @@ export const MatieresView: React.FC = () => {
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                         <button onClick={() => openEdit(m)} className="btn btn-secondary btn-sm"><Edit2 size={14} /></button>
-                        <button onClick={() => handleDelete(m.id)} className="btn btn-danger btn-sm"><Trash2 size={14} /></button>
+                        <button onClick={() => handleDelete(m)} className="btn btn-danger btn-sm"><Trash2 size={14} /></button>
                       </div>
                     </td>
                   </tr>
@@ -307,6 +311,8 @@ export const MatieresView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <DeleteConfirmationModal />
     </div>
   );
 };

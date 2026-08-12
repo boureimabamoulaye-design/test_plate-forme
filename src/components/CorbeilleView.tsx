@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, Trash2, AlertTriangle } from 'lucide-react';
 import { CorbeilleItem } from '../types';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 export const CorbeilleView: React.FC = () => {
+  const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [items, setItems] = useState<CorbeilleItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -34,23 +36,45 @@ export const CorbeilleView: React.FC = () => {
     }
   };
 
-  const handlePermanentDelete = async (id: number) => {
-    if (!confirm('ATTENTION : Cette suppression est définitive et irréversible. Continuer ?')) return;
-    try {
-      await fetch(`/api/admin/corbeille/${id}/permanent`, { method: 'DELETE' });
-      fetchCorbeille();
-    } catch (err) {
-      console.error(err);
-    }
+  const handlePermanentDelete = (item: CorbeilleItem, previewText: string) => {
+    confirmDelete({
+      title: 'Purge définitive d\'un élément',
+      message: `ATTENTION : Êtes-vous sûr de vouloir purger définitivement l'élément "${previewText}" (Table : ${item.table_origine}) ? Cette action supprime définitivement l'enregistrement de la base de données.`,
+      confirmText: 'Purger définitivement',
+      onConfirm: async () => {
+        await fetch(`/api/admin/corbeille/${item.id}/permanent`, { method: 'DELETE' });
+        fetchCorbeille();
+      }
+    });
+  };
+
+  const handleEmptyTrash = () => {
+    confirmDelete({
+      title: 'Vider intégralement la corbeille',
+      message: `ATTENTION DANGER : Vous allez purger DÉFINITIVEMENT les ${items.length} élément(s) actuellement présents dans la corbeille. Tous ces enregistrements seront effacés de la base de données sans possibilité de restauration.`,
+      confirmText: 'Vider toute la corbeille',
+      onConfirm: async () => {
+        await fetch('/api/admin/corbeille/empty', { method: 'DELETE' });
+        fetchCorbeille();
+      }
+    });
   };
 
   return (
     <div>
-      <div style={{ marginBottom: 20 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700 }}>Corbeille de Recyclage</h2>
-        <p style={{ fontSize: 13, color: '#64748b' }}>
-          Consultez les éléments supprimés, restaurez-les en un clic ou purgez-les définitivement.
-        </p>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <div>
+          <h2 style={{ fontSize: 16, fontWeight: 700 }}>Corbeille de Recyclage</h2>
+          <p style={{ fontSize: 13, color: '#64748b' }}>
+            Consultez les éléments supprimés, restaurez-les en un clic ou purgez-les définitivement.
+          </p>
+        </div>
+        {items.length > 0 && (
+          <button onClick={handleEmptyTrash} className="btn btn-danger btn-sm">
+            <Trash2 size={16} />
+            <span>Vider la Corbeille</span>
+          </button>
+        )}
       </div>
 
       <div className="card">
@@ -102,7 +126,7 @@ export const CorbeilleView: React.FC = () => {
                           </button>
 
                           <button
-                            onClick={() => handlePermanentDelete(item.id)}
+                            onClick={() => handlePermanentDelete(item, parsedPreview)}
                             className="btn btn-danger btn-sm"
                             title="Purger définitivement"
                           >
@@ -119,6 +143,8 @@ export const CorbeilleView: React.FC = () => {
           </table>
         </div>
       </div>
+
+      <DeleteConfirmationModal />
     </div>
   );
 };
