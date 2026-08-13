@@ -1,5 +1,5 @@
 import React from 'react';
-import { Menu, Shield, User, LogOut, Database } from 'lucide-react';
+import { Menu, Shield, User, LogOut } from 'lucide-react';
 
 interface TopBarProps {
   activeSpace: 'admin' | 'student';
@@ -16,10 +16,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleMobileSidebar,
   onLogout
 }) => {
-  const handleExportZip = () => {
-    window.open('/api/export-php-zip', '_blank');
-  };
-
   return (
     <header className="top-bar">
       <div className="top-bar-left">
@@ -45,20 +41,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
-        {/* Export MySQL Dump Button for WAMP Server */}
-        {activeSpace === 'admin' && (
-          <a
-            href="/api/admin/export-mysql"
-            download="univ_wamp_database.sql"
-            className="btn btn-primary btn-sm"
-            title="Télécharger le fichier .sql compatible WAMP Server / MySQL / phpMyAdmin"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Database size={14} />
-            <span className="hide-mobile">Base MySQL (WAMP)</span>
-          </a>
-        )}
-
         {/* User Badge */}
         <div className="user-profile-badge">
           <div className="avatar">
@@ -81,4 +63,5 @@ export const TopBar: React.FC<TopBarProps> = ({
     </header>
   );
 };
+
 
