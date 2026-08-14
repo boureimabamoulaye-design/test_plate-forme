@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Lock, User, ShieldCheck, LogIn, GraduationCap, AlertCircle } from 'lucide-react';
 import { Filiere, AdminUser } from '../types';
+import campusBg from '../assets/images/campus_login_bg_1786668107952.jpg';
 
 interface LoginPortalProps {
   onAdminLoginSuccess: (user: AdminUser) => void;
@@ -98,6 +99,17 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
 
   return (
     <div className="login-portal-wrapper">
+      {/* Background Campus Image with Overlay */}
+      <div className="login-bg-overlay">
+        <img
+          src={campusBg}
+          alt="Campus Universitaire"
+          className="login-bg-image"
+          referrerPolicy="no-referrer"
+        />
+        <div className="login-bg-backdrop" />
+      </div>
+
       <div className="login-portal-card">
         {/* Portal Branding */}
         <div style={{ textAlign: 'center', marginBottom: 24 }}>

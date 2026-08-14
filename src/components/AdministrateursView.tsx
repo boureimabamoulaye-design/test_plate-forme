@@ -67,12 +67,12 @@ export const AdministrateursView: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ fontSize: 16, fontWeight: 700 }}>Gestion des Administrateurs</h2>
           <p style={{ fontSize: 13, color: '#64748b' }}>Comptes ayant accès à l'espace de gestion d'établissement.</p>
         </div>
-        <button onClick={() => setShowModal(true)} className="btn btn-primary">
+        <button onClick={() => setShowModal(true)} className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
           <Plus size={16} /> Nouvel Administrateur
         </button>
       </div>

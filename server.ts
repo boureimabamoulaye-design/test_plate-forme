@@ -63,8 +63,40 @@ function getSessionUser(req: Request): SessionUser | null {
   return null;
 }
 
+function getClientIp(req: Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string') {
+    return forwarded.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress || '127.0.0.1';
+}
+
+function logAction(
+  req: Request,
+  userType: 'admin' | 'etudiant' | 'system',
+  action: string,
+  details: string,
+  explicitUser?: { id?: number | null; nom?: string }
+) {
+  const sessionUser = getSessionUser(req);
+  const userId = explicitUser?.id !== undefined ? explicitUser.id : (sessionUser?.id ?? null);
+  let userName = explicitUser?.nom || (sessionUser ? `${sessionUser.nom} ${sessionUser.prenom || ''}`.trim() : (userType === 'admin' ? 'Administrateur' : 'Système'));
+  const ip = getClientIp(req);
+  logHistory(userType, userId, userName, action, details, ip);
+}
+
 async function startServer() {
   await initDatabase();
+
+  // Audit client-side events endpoint
+  app.post('/api/audit/client-log', (req: Request, res: Response) => {
+    const { action, details, user_type } = req.body;
+    if (!action) return res.status(400).json({ error: 'Action requise' });
+    const sessionUser = getSessionUser(req);
+    const type = user_type || (sessionUser ? sessionUser.type : 'system');
+    logAction(req, type, action, details || '');
+    res.json({ success: true });
+  });
 
   // ==========================================
   // AUTHENTICATION ROUTES
@@ -79,11 +111,13 @@ async function startServer() {
 
     const admin = queryOne("SELECT * FROM administrateurs WHERE email = ?", [email.trim()]);
     if (!admin) {
+      logAction(req, 'admin', 'Échec Connexion Admin', `Tentative de connexion avec email inconnu : ${email.trim()}`, { id: null, nom: email.trim() });
       return res.status(401).json({ error: 'Identifiants d\'administration incorrects.' });
     }
 
     const validPassword = bcrypt.compareSync(password, admin.mot_de_passe);
     if (!validPassword) {
+      logAction(req, 'admin', 'Échec Connexion Admin', `Mot de passe erroné pour le compte ${admin.nom} ${admin.prenom} (${admin.email})`, { id: admin.id, nom: `${admin.nom} ${admin.prenom}` });
       return res.status(401).json({ error: 'Identifiants d\'administration incorrects.' });
     }
 
@@ -97,7 +131,7 @@ async function startServer() {
     };
     activeSessions[token] = userSession;
 
-    logHistory('admin', admin.id, `${admin.nom} ${admin.prenom}`, 'Connexion', 'Connexion réussie à l\'espace d\'administration');
+    logAction(req, 'admin', 'Connexion Admin Réussie', `Connexion à l'espace d'administration (${admin.nom} ${admin.prenom} - ${admin.email})`, { id: admin.id, nom: `${admin.nom} ${admin.prenom}` });
 
     res.json({
       success: true,
@@ -117,21 +151,25 @@ async function startServer() {
     // Check Global Block setting
     const globalBlock = queryOne("SELECT valeur FROM parametres WHERE cle = 'blocage_espace_etudiant'");
     if (globalBlock && globalBlock.valeur === '1') {
+      logAction(req, 'etudiant', 'Connexion Refusée (Verrouillage Global)', `Tentative d'accès alors que l'espace étudiant est bloqué globalement (Matricule: ${matricule.trim()})`, { id: null, nom: matricule.trim() });
       return res.status(403).json({ error: 'L\'accès à l\'espace étudiant est actuellement bloqué par l\'administration.' });
     }
 
     const student = queryOne("SELECT * FROM etudiants WHERE matricule = ? AND deleted_at IS NULL", [matricule.trim()]);
     if (!student) {
+      logAction(req, 'etudiant', 'Échec Connexion Étudiant', `Matricule étudiant introuvable : ${matricule.trim()}`, { id: null, nom: matricule.trim() });
       return res.status(401).json({ error: 'Matricule ou mot de passe incorrect.' });
     }
 
     // Check Individual Block
     if (student.est_bloque === 1) {
+      logAction(req, 'etudiant', 'Connexion Refusée (Compte Bloqué)', `Tentative de connexion par l'étudiant bloqué ${student.nom} ${student.prenom} (${student.matricule})`, { id: student.id, nom: `${student.nom} ${student.prenom}` });
       return res.status(403).json({ error: 'Votre compte étudiant a été bloqué par l\'administration.' });
     }
 
     const validPassword = bcrypt.compareSync(password, student.mot_de_passe);
     if (!validPassword) {
+      logAction(req, 'etudiant', 'Échec Connexion Étudiant', `Mot de passe incorrect pour l'étudiant ${student.nom} ${student.prenom} (${student.matricule})`, { id: student.id, nom: `${student.nom} ${student.prenom}` });
       return res.status(401).json({ error: 'Matricule ou mot de passe incorrect.' });
     }
 
@@ -146,7 +184,7 @@ async function startServer() {
     };
     activeSessions[token] = userSession;
 
-    logHistory('etudiant', student.id, `${student.nom} ${student.prenom}`, 'Connexion Étudiant', `Connexion de l'étudiant ${student.matricule}`);
+    logAction(req, 'etudiant', 'Connexion Étudiant Réussie', `Connexion à l'espace étudiant (${student.nom} ${student.prenom} - Matricule: ${student.matricule})`, { id: student.id, nom: `${student.nom} ${student.prenom}` });
 
     res.json({
       success: true,
@@ -181,6 +219,8 @@ async function startServer() {
   app.post('/api/auth/logout', (req: Request, res: Response) => {
     const token = req.headers['authorization']?.replace('Bearer ', '');
     if (token && activeSessions[token]) {
+      const user = activeSessions[token];
+      logAction(req, user.type, user.type === 'admin' ? 'Déconnexion Admin' : 'Déconnexion Étudiant', `Fermeture de session de ${user.nom} ${user.prenom || ''}`);
       delete activeSessions[token];
     }
     res.json({ success: true });
@@ -217,12 +257,13 @@ async function startServer() {
 
     executeRun("UPDATE parametres SET valeur = ? WHERE cle = 'blocage_espace_etudiant'", [newVal]);
 
-    logHistory(
+    logAction(
+      req,
       'admin',
-      1,
-      'Admin',
-      'Blocage Général',
-      newVal === '1' ? 'Blocage de l\'espace étudiant activé' : 'Déblocage de l\'espace étudiant'
+      newVal === '1' ? 'Verrouillage Global Espace Étudiant' : 'Déverrouillage Global Espace Étudiant',
+      newVal === '1'
+        ? 'Blocage général activé : les étudiants ne peuvent plus se connecter à leur portail.'
+        : 'Déblocage général activé : l\'accès au portail étudiant est réouvert.'
     );
 
     res.json({ success: true, globalBlock: newVal === '1' });
@@ -292,7 +333,13 @@ async function startServer() {
       [etudiant_id, Number(filiere_id), Number(annee_academique_id)]
     );
 
-    logHistory('admin', 1, 'Admin', 'Ajout Étudiant', `Création de l'étudiant ${nom} ${prenom} (${matricule})`);
+    const filiere = queryOne("SELECT * FROM filieres WHERE id = ?", [filiere_id]);
+    logAction(
+      req,
+      'admin',
+      'Création & Inscription Étudiant',
+      `Inscription de l'étudiant ${nom.trim().toUpperCase()} ${prenom.trim()} (Matricule: ${matricule}, Filière: ${filiere?.nom || filiere_id}, Tél: ${telephone || 'N/A'})`
+    );
 
     res.json({ success: true, matricule, id: etudiant_id });
   });
@@ -343,7 +390,12 @@ async function startServer() {
       }
     }
 
-    logHistory('admin', 1, 'Admin', 'Modification Étudiant', `Mise à jour des informations de l'étudiant ${nom} ${prenom} (ID ${id})`);
+    logAction(
+      req,
+      'admin',
+      'Modification Dossier Étudiant',
+      `Mise à jour du dossier de l'étudiant ID ${id} : ${nom.trim().toUpperCase()} ${prenom.trim()} (Tél: ${telephone || 'N/A'}, Email: ${email || 'N/A'}${mot_de_passe ? ', Mot de passe réinitialisé' : ''})`
+    );
 
     res.json({ success: true });
   });
@@ -351,10 +403,17 @@ async function startServer() {
   // Soft Delete Student to Trash
   app.delete('/api/admin/etudiants/:id', (req: Request, res: Response) => {
     const id = Number(req.params.id);
+    const sessionUser = getSessionUser(req);
+    const deletedBy = sessionUser ? `${sessionUser.nom} ${sessionUser.prenom || ''}`.trim() : 'Admin';
     const student = queryOne("SELECT * FROM etudiants WHERE id = ?", [id]);
     if (student) {
-      moveToTrash('etudiants', id, 'Admin');
-      logHistory('admin', 1, 'Admin', 'Suppression Étudiant', `Mise en corbeille de l'étudiant ${student.nom} ${student.prenom} (${student.matricule})`);
+      moveToTrash('etudiants', id, deletedBy);
+      logAction(
+        req,
+        'admin',
+        'Suppression Étudiant (Corbeille)',
+        `Mise en corbeille de l'étudiant ${student.nom} ${student.prenom} (Matricule: ${student.matricule})`
+      );
     }
     res.json({ success: true });
   });
@@ -370,12 +429,11 @@ async function startServer() {
     const newBlockState = student.est_bloque === 1 ? 0 : 1;
     executeRun("UPDATE etudiants SET est_bloque = ? WHERE id = ?", [newBlockState, id]);
 
-    logHistory(
+    logAction(
+      req,
       'admin',
-      1,
-      'Admin',
-      newBlockState === 1 ? 'Blocage Étudiant' : 'Déblocage Étudiant',
-      `Étudiant ${student.nom} ${student.prenom} (${student.matricule}) ${newBlockState === 1 ? 'bloqué' : 'débloqué'}`
+      newBlockState === 1 ? 'Blocage Individuel Étudiant' : 'Déblocage Individuel Étudiant',
+      `Modification du statut d'accès de l'étudiant ${student.nom} ${student.prenom} (Matricule: ${student.matricule}) -> ${newBlockState === 1 ? 'Compte Bloqué' : 'Compte Actif'}`
     );
 
     res.json({ success: true, est_bloque: newBlockState });
@@ -393,7 +451,7 @@ async function startServer() {
       return res.status(400).json({ error: 'Le code, le nom et le prix sont obligatoires.' });
     }
     executeRun("INSERT INTO filieres (code, nom, prix) VALUES (?, ?, ?)", [code.trim().toUpperCase(), nom.trim(), Number(prix)]);
-    logHistory('admin', 1, 'Admin', 'Ajout Filière', `Création de la filière ${code} - ${nom}`);
+    logAction(req, 'admin', 'Création Filière', `Nouvelle filière créée : [${code.trim().toUpperCase()}] ${nom.trim()} (Frais: ${Number(prix).toLocaleString()} FCFA)`);
     res.json({ success: true });
   });
 
@@ -401,14 +459,17 @@ async function startServer() {
     const id = Number(req.params.id);
     const { code, nom, prix } = req.body;
     executeRun("UPDATE filieres SET code = ?, nom = ?, prix = ? WHERE id = ?", [code.trim().toUpperCase(), nom.trim(), Number(prix), id]);
-    logHistory('admin', 1, 'Admin', 'Modification Filière', `Mise à jour de la filière ID ${id}`);
+    logAction(req, 'admin', 'Modification Filière', `Mise à jour filière ID ${id} : [${code.trim().toUpperCase()}] ${nom.trim()} (Frais: ${Number(prix).toLocaleString()} FCFA)`);
     res.json({ success: true });
   });
 
   app.delete('/api/admin/filieres/:id', (req: Request, res: Response) => {
     const id = Number(req.params.id);
-    moveToTrash('filieres', id, 'Admin');
-    logHistory('admin', 1, 'Admin', 'Suppression Filière', `Mise en corbeille de la filière ID ${id}`);
+    const filiere = queryOne("SELECT * FROM filieres WHERE id = ?", [id]);
+    const sessionUser = getSessionUser(req);
+    const deletedBy = sessionUser ? `${sessionUser.nom} ${sessionUser.prenom || ''}`.trim() : 'Admin';
+    moveToTrash('filieres', id, deletedBy);
+    logAction(req, 'admin', 'Suppression Filière (Corbeille)', `Mise en corbeille de la filière ID ${id} (${filiere?.code || ''} - ${filiere?.nom || ''})`);
     res.json({ success: true });
   });
 
@@ -421,7 +482,7 @@ async function startServer() {
   app.post('/api/admin/semestres', (req: Request, res: Response) => {
     const { code, nom } = req.body;
     executeRun("INSERT INTO semestres (code, nom) VALUES (?, ?)", [code.trim().toUpperCase(), nom.trim()]);
-    logHistory('admin', 1, 'Admin', 'Ajout Semestre', `Création du semestre ${code} - ${nom}`);
+    logAction(req, 'admin', 'Création Semestre', `Nouveau semestre configuré : [${code.trim().toUpperCase()}] ${nom.trim()}`);
     res.json({ success: true });
   });
 
@@ -429,12 +490,17 @@ async function startServer() {
     const id = Number(req.params.id);
     const { code, nom } = req.body;
     executeRun("UPDATE semestres SET code = ?, nom = ? WHERE id = ?", [code.trim().toUpperCase(), nom.trim(), id]);
+    logAction(req, 'admin', 'Modification Semestre', `Mise à jour semestre ID ${id} : [${code.trim().toUpperCase()}] ${nom.trim()}`);
     res.json({ success: true });
   });
 
   app.delete('/api/admin/semestres/:id', (req: Request, res: Response) => {
     const id = Number(req.params.id);
-    moveToTrash('semestres', id, 'Admin');
+    const semestre = queryOne("SELECT * FROM semestres WHERE id = ?", [id]);
+    const sessionUser = getSessionUser(req);
+    const deletedBy = sessionUser ? `${sessionUser.nom} ${sessionUser.prenom || ''}`.trim() : 'Admin';
+    moveToTrash('semestres', id, deletedBy);
+    logAction(req, 'admin', 'Suppression Semestre (Corbeille)', `Mise en corbeille du semestre ID ${id} (${semestre?.code || ''} - ${semestre?.nom || ''})`);
     res.json({ success: true });
   });
 
@@ -464,7 +530,15 @@ async function startServer() {
       [code.trim().toUpperCase(), nom.trim(), Number(filiere_id), Number(semestre_id), professeur || null, type_ue || 'Majeure', filename]
     );
 
-    logHistory('admin', 1, 'Admin', 'Ajout Matière', `Création de la matière LMD ${code} - ${nom} (${type_ue || 'Majeure'})`);
+    const filiere = queryOne("SELECT * FROM filieres WHERE id = ?", [filiere_id]);
+    const semestre = queryOne("SELECT * FROM semestres WHERE id = ?", [semestre_id]);
+
+    logAction(
+      req,
+      'admin',
+      'Création Matière LMD',
+      `Matière créée : [${code.trim().toUpperCase()}] ${nom.trim()} (Filière: ${filiere?.code || filiere_id}, Semestre: ${semestre?.code || semestre_id}, Type: ${type_ue || 'Majeure'}${filename ? ', Support de cours joint: ' + filename : ''})`
+    );
     res.json({ success: true });
   });
 
@@ -485,14 +559,22 @@ async function startServer() {
     params.push(id);
 
     executeRun(sql, params);
-    logHistory('admin', 1, 'Admin', 'Modification Matière', `Mise à jour de la matière ID ${id}`);
+    logAction(
+      req,
+      'admin',
+      'Modification Matière LMD',
+      `Mise à jour matière ID ${id} : [${code.trim().toUpperCase()}] ${nom.trim()} (Enseignant: ${professeur || 'Non spécifié'}${filename ? ', Nouveau support téléversé: ' + filename : ''})`
+    );
     res.json({ success: true });
   });
 
   app.delete('/api/admin/matieres/:id', (req: Request, res: Response) => {
     const id = Number(req.params.id);
-    moveToTrash('matieres', id, 'Admin');
-    logHistory('admin', 1, 'Admin', 'Suppression Matière', `Mise en corbeille de la matière ID ${id}`);
+    const matiere = queryOne("SELECT * FROM matieres WHERE id = ?", [id]);
+    const sessionUser = getSessionUser(req);
+    const deletedBy = sessionUser ? `${sessionUser.nom} ${sessionUser.prenom || ''}`.trim() : 'Admin';
+    moveToTrash('matieres', id, deletedBy);
+    logAction(req, 'admin', 'Suppression Matière (Corbeille)', `Mise en corbeille de la matière ID ${id} (${matiere?.code || ''} - ${matiere?.nom || ''})`);
     res.json({ success: true });
   });
 
@@ -548,12 +630,11 @@ async function startServer() {
     );
 
     const student = queryOne("SELECT * FROM etudiants WHERE id = ?", [etudiant_id]);
-    logHistory(
+    logAction(
+      req,
       'admin',
-      1,
-      'Admin',
-      'Paiement Enregistré',
-      `Encaissement de ${Number(montant).toLocaleString()} FCFA pour l'étudiant ${student?.nom} ${student?.prenom} (${receipt})`
+      'Encaissement Paiement Scolarité',
+      `Versement de ${Number(montant).toLocaleString()} FCFA reçu pour l'étudiant ${student?.nom} ${student?.prenom} (${student?.matricule}) - Reçu N°: ${receipt}`
     );
 
     res.json({ success: true, recu_num: receipt });
@@ -579,7 +660,13 @@ async function startServer() {
       [Number(montant), receipt, id]
     );
 
-    logHistory('admin', 1, 'Admin', 'Modification Paiement', `Modification du paiement ID ${id} (${receipt}) : ${Number(montant).toLocaleString()} FCFA`);
+    const student = queryOne("SELECT * FROM etudiants WHERE id = ?", [existing.etudiant_id]);
+    logAction(
+      req,
+      'admin',
+      'Modification Paiement',
+      `Paiement ID ${id} ajusté : Reçu ${receipt}, Nouveau montant: ${Number(montant).toLocaleString()} FCFA (Ancien: ${Number(existing.montant).toLocaleString()} FCFA) pour ${student?.nom || ''} ${student?.prenom || ''}`
+    );
     res.json({ success: true });
   });
 
@@ -588,8 +675,16 @@ async function startServer() {
     const id = Number(req.params.id);
     const existing = queryOne("SELECT * FROM paiements WHERE id = ? AND deleted_at IS NULL", [id]);
     if (existing) {
-      moveToTrash('paiements', id, 'Admin');
-      logHistory('admin', 1, 'Admin', 'Annulation Paiement', `Suppression/Annulation du versement ID ${id} (${existing.recu_num})`);
+      const sessionUser = getSessionUser(req);
+      const deletedBy = sessionUser ? `${sessionUser.nom} ${sessionUser.prenom || ''}`.trim() : 'Admin';
+      moveToTrash('paiements', id, deletedBy);
+      const student = queryOne("SELECT * FROM etudiants WHERE id = ?", [existing.etudiant_id]);
+      logAction(
+        req,
+        'admin',
+        'Annulation Paiement (Corbeille)',
+        `Annulation du paiement Reçu ${existing.recu_num} (${Number(existing.montant).toLocaleString()} FCFA) pour l'étudiant ${student?.nom || ''} ${student?.prenom || ''}`
+      );
     }
     res.json({ success: true });
   });
@@ -610,6 +705,8 @@ async function startServer() {
     }
 
     let count = 0;
+    const targetFiliere = queryOne("SELECT * FROM filieres WHERE id = ?", [nouvelle_filiere_id]);
+    const targetAnnee = queryOne("SELECT * FROM annees_academiques WHERE id = ?", [nouvelle_annee_id]);
 
     if (type === 'individuel') {
       if (!etudiant_id) {
@@ -638,12 +735,21 @@ async function startServer() {
       // Update student main record to new academic year
       executeRun("UPDATE etudiants SET annee_academique_id = ? WHERE id = ?", [Number(nouvelle_annee_id), Number(etudiant_id)]);
       count = 1;
+
+      const student = queryOne("SELECT * FROM etudiants WHERE id = ?", [etudiant_id]);
+      logAction(
+        req,
+        'admin',
+        'Réinscription Individuelle',
+        `Réinscription de l'étudiant ${student?.nom} ${student?.prenom} (${student?.matricule}) vers [${targetFiliere?.code || ''}] ${targetFiliere?.nom || ''} - Session ${targetAnnee?.libelle || nouvelle_annee_id}. Motif: ${motif || 'Passage standard'}`
+      );
     } else {
       // Group / Class Re-enrollment
       if (!filiere_source_id) {
         return res.status(400).json({ error: 'Veuillez choisir la classe/filière d\'origine.' });
       }
 
+      const sourceFiliere = queryOne("SELECT * FROM filieres WHERE id = ?", [filiere_source_id]);
       const classStudents = queryAll(`
         SELECT DISTINCT e.id as etudiant_id, i.id as inscription_id
         FROM etudiants e
@@ -665,9 +771,14 @@ async function startServer() {
         executeRun("UPDATE etudiants SET annee_academique_id = ? WHERE id = ?", [Number(nouvelle_annee_id), st.etudiant_id]);
         count++;
       }
-    }
 
-    logHistory('admin', 1, 'Admin', 'Réinscription Effectuée', `Réinscription de ${count} étudiant(s) pour la nouvelle année.`);
+      logAction(
+        req,
+        'admin',
+        'Réinscription Collective',
+        `Réinscription collective de ${count} étudiant(s) depuis [${sourceFiliere?.code || ''}] vers [${targetFiliere?.code || ''}] pour l'année ${targetAnnee?.libelle || nouvelle_annee_id}. Motif: ${motif || 'Passage de promotion'}`
+      );
+    }
 
     res.json({ success: true, count });
   });
@@ -764,7 +875,16 @@ async function startServer() {
       savedCount++;
     }
 
-    logHistory('admin', 1, 'Admin', 'Saisie de Notes', `Enregistrement de ${savedCount} note(s).`);
+    const filiere = queryOne("SELECT * FROM filieres WHERE id = ?", [filiere_id]);
+    const semestre = queryOne("SELECT * FROM semestres WHERE id = ?", [semestre_id]);
+    const annee = queryOne("SELECT * FROM annees_academiques WHERE id = ?", [annee_id]);
+
+    logAction(
+      req,
+      'admin',
+      'Enregistrement de Notes',
+      `Saisie et validation de ${savedCount} note(s) pour la filière ${filiere?.code || filiere_id}, semestre ${semestre?.code || semestre_id}, année ${annee?.libelle || annee_id}`
+    );
 
     res.json({ success: true, count: savedCount });
   });
@@ -774,11 +894,22 @@ async function startServer() {
     if (!annee_id || !filiere_id || !semestre_id) {
       return res.status(400).json({ error: 'Filtres invalides pour réinitialiser.' });
     }
+
+    const filiere = queryOne("SELECT * FROM filieres WHERE id = ?", [filiere_id]);
+    const semestre = queryOne("SELECT * FROM semestres WHERE id = ?", [semestre_id]);
+    const annee = queryOne("SELECT * FROM annees_academiques WHERE id = ?", [annee_id]);
+
     executeRun(
       "DELETE FROM notes WHERE annee_academique_id = ? AND filiere_id = ? AND semestre_id = ?",
       [Number(annee_id), Number(filiere_id), Number(semestre_id)]
     );
-    logHistory('admin', 1, 'Admin', 'Réinitialisation Notes', `Notes effacées pour l'année ${annee_id}, filière ${filiere_id}, semestre ${semestre_id}`);
+
+    logAction(
+      req,
+      'admin',
+      'Réinitialisation des Notes',
+      `Purge de toutes les notes pour la filière ${filiere?.code || filiere_id}, semestre ${semestre?.code || semestre_id}, session ${annee?.libelle || annee_id}`
+    );
     res.json({ success: true });
   });
 
@@ -788,23 +919,31 @@ async function startServer() {
       return res.status(400).json({ error: 'Paramètres manquants pour supprimer les notes.' });
     }
     const student = queryOne("SELECT * FROM etudiants WHERE id = ?", [Number(etudiant_id)]);
+    const semestre = queryOne("SELECT * FROM semestres WHERE id = ?", [semestre_id]);
+
     executeRun(
       "DELETE FROM notes WHERE etudiant_id = ? AND annee_academique_id = ? AND filiere_id = ? AND semestre_id = ?",
       [Number(etudiant_id), Number(annee_id), Number(filiere_id), Number(semestre_id)]
     );
-    logHistory('admin', 1, 'Admin', 'Suppression Notes Étudiant', `Notes supprimées pour l'étudiant ${student?.nom || ''} ${student?.prenom || ''}`);
+
+    logAction(
+      req,
+      'admin',
+      'Suppression Notes Étudiant',
+      `Notes supprimées pour ${student?.nom || ''} ${student?.prenom || ''} (${student?.matricule}) au semestre ${semestre?.code || semestre_id}`
+    );
     res.json({ success: true });
   });
 
   // Historique API
   app.get('/api/admin/historique', (_req: Request, res: Response) => {
-    const history = queryAll("SELECT * FROM historique ORDER BY date_action DESC LIMIT 100");
+    const history = queryAll("SELECT * FROM historique ORDER BY date_action DESC LIMIT 200");
     res.json(history);
   });
 
-  app.delete('/api/admin/historique', (_req: Request, res: Response) => {
+  app.delete('/api/admin/historique', (req: Request, res: Response) => {
     executeRun("DELETE FROM historique");
-    logHistory('admin', 1, 'Admin', 'Purge Historique', "Historique des événements effacé.");
+    logAction(req, 'admin', 'Purge du Journal d\'Historique', 'L\'intégralité du journal de traçabilité a été réinitialisée.');
     res.json({ success: true });
   });
 
@@ -821,7 +960,7 @@ async function startServer() {
     }
     const hash = bcrypt.hashSync(password, 10);
     executeRun("INSERT INTO administrateurs (nom, prenom, email, mot_de_passe) VALUES (?, ?, ?, ?)", [nom.trim(), prenom.trim(), email.trim(), hash]);
-    logHistory('admin', 1, 'Admin', 'Ajout Admin', `Création du compte administrateur pour ${email}`);
+    logAction(req, 'admin', 'Création Compte Administrateur', `Nouveau compte administrateur créé pour ${nom.trim()} ${prenom.trim()} (${email.trim()})`);
     res.json({ success: true });
   });
 
@@ -834,7 +973,7 @@ async function startServer() {
     const admin = queryOne("SELECT * FROM administrateurs WHERE id = ?", [id]);
     if (admin) {
       executeRun("DELETE FROM administrateurs WHERE id = ?", [id]);
-      logHistory('admin', 1, 'Admin', 'Suppression Admin', `Suppression de l'administrateur ${admin.email}`);
+      logAction(req, 'admin', 'Suppression Compte Administrateur', `Compte administrateur ID ${id} (${admin.nom} ${admin.prenom} - ${admin.email}) supprimé`);
     }
     res.json({ success: true });
   });
@@ -849,15 +988,16 @@ async function startServer() {
     const { libelle } = req.body;
     if (!libelle) return res.status(400).json({ error: 'Libellé obligatoire.' });
     executeRun("INSERT INTO annees_academiques (libelle, est_active) VALUES (?, 0)", [libelle.trim()]);
-    logHistory('admin', 1, 'Admin', 'Ajout Année', `Création de l'année académique ${libelle}`);
+    logAction(req, 'admin', 'Création Année Académique', `Nouvelle session académique ajoutée : ${libelle.trim()}`);
     res.json({ success: true });
   });
 
   app.post('/api/admin/annees/:id/activate', (req: Request, res: Response) => {
     const id = Number(req.params.id);
+    const annee = queryOne("SELECT * FROM annees_academiques WHERE id = ?", [id]);
     executeRun("UPDATE annees_academiques SET est_active = 0");
     executeRun("UPDATE annees_academiques SET est_active = 1 WHERE id = ?", [id]);
-    logHistory('admin', 1, 'Admin', 'Activation Année', `Changement de l'année académique active (ID ${id})`);
+    logAction(req, 'admin', 'Activation Année Académique', `L'année académique active a été basculée vers : ${annee?.libelle || id}`);
     res.json({ success: true });
   });
 
@@ -870,8 +1010,10 @@ async function startServer() {
     if (annee.est_active === 1) {
       return res.status(400).json({ error: 'Impossible de supprimer l\'année académique active.' });
     }
-    moveToTrash('annees_academiques', id, 'Admin');
-    logHistory('admin', 1, 'Admin', 'Suppression Année', `Mise en corbeille de l'année académique ${annee.libelle}`);
+    const sessionUser = getSessionUser(req);
+    const deletedBy = sessionUser ? `${sessionUser.nom} ${sessionUser.prenom || ''}`.trim() : 'Admin';
+    moveToTrash('annees_academiques', id, deletedBy);
+    logAction(req, 'admin', 'Suppression Année Académique (Corbeille)', `Mise en corbeille de l'année académique ${annee.libelle}`);
     res.json({ success: true });
   });
 
@@ -899,20 +1041,21 @@ async function startServer() {
     }
 
     executeRun("DELETE FROM corbeille WHERE id = ?", [id]);
-    logHistory('admin', 1, 'Admin', 'Restauration Corbeille', `Restauration de l'élément ID ${item.id_origine} (${item.table_origine})`);
+    logAction(req, 'admin', 'Restauration depuis Corbeille', `Élément ID ${item.id_origine} restauré dans la table '${item.table_origine}'`);
 
     res.json({ success: true });
   });
 
-  app.delete('/api/admin/corbeille/empty', (_req: Request, res: Response) => {
+  app.delete('/api/admin/corbeille/empty', (req: Request, res: Response) => {
     const items = queryAll("SELECT * FROM corbeille");
     for (const item of items) {
       try {
         executeRun(`DELETE FROM ${item.table_origine} WHERE id = ?`, [item.id_origine]);
       } catch {}
     }
+    const count = items.length;
     executeRun("DELETE FROM corbeille");
-    logHistory('admin', 1, 'Admin', 'Corbeille Vidée', "Corbeille entièrement vidée.");
+    logAction(req, 'admin', 'Vidage de la Corbeille', `Vidage complet de la corbeille (${count} élément(s) supprimés définitivement)`);
     res.json({ success: true });
   });
 
@@ -925,15 +1068,16 @@ async function startServer() {
         executeRun(`DELETE FROM ${item.table_origine} WHERE id = ?`, [item.id_origine]);
       } catch {}
       executeRun("DELETE FROM corbeille WHERE id = ?", [id]);
-      logHistory('admin', 1, 'Admin', 'Suppression Définitive', `Purge définitive de l'élément ID ${item.id_origine} (${item.table_origine})`);
+      logAction(req, 'admin', 'Suppression Définitive', `Élément ID ${item.id_origine} de la table '${item.table_origine}' purgé définitivement de la base`);
     }
     res.json({ success: true });
   });
 
   // Export MySQL Dump endpoint for WAMP
-  app.get('/api/admin/export-mysql', (_req: Request, res: Response) => {
+  app.get('/api/admin/export-mysql', (req: Request, res: Response) => {
     try {
       const sqlDump = generateMySQLDump();
+      logAction(req, 'admin', 'Export Base de Données WAMP', 'Génération et téléchargement du script SQL complet (univ_wamp_database.sql)');
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="univ_wamp_database.sql"');
       res.send(sqlDump);
@@ -970,33 +1114,9 @@ async function startServer() {
     res.json({ student, inscription: activeInscription });
   });
 
-  // Update Student Profile Details by Student
-  app.put('/api/student/profile', (req: Request, res: Response) => {
-    const user = getSessionUser(req);
-    if (!user || user.type !== 'etudiant') return res.status(401).json({ error: 'Non autorisé' });
-
-    const { date_naissance, lieu_naissance, sexe, telephone, email, tuteur } = req.body;
-
-    executeRun(`
-      UPDATE etudiants 
-      SET date_naissance = ?, lieu_naissance = ?, sexe = ?, telephone = ?, email = ?, tuteur = ?
-      WHERE id = ?
-    `, [
-      date_naissance || null,
-      lieu_naissance || null,
-      sexe || 'M',
-      telephone || null,
-      email || null,
-      tuteur || null,
-      user.id
-    ]);
-
-    const student = queryOne("SELECT * FROM etudiants WHERE id = ?", [user.id]);
-    const studentName = student ? `${student.nom} ${student.prenom}` : user.nom;
-
-    logHistory('etudiant', user.id, studentName, 'Mise à jour Profil Étudiant', `L'étudiant ${studentName} (${user.matricule || 'N/A'}) a mis à jour ses coordonnées personnelles`);
-
-    res.json({ success: true, message: 'Informations mises à jour avec succès.' });
+  // Student Profile is Read-Only for students (modifications reserved for Admin)
+  app.put('/api/student/profile', (_req: Request, res: Response) => {
+    res.status(403).json({ error: 'La modification des données personnelles est strictement réservée à l\'administration.' });
   });
 
   // Change Password (with length constraint: min 6, max 10 chars)
@@ -1012,7 +1132,12 @@ async function startServer() {
     const hash = bcrypt.hashSync(new_password, 10);
     executeRun("UPDATE etudiants SET mot_de_passe = ? WHERE id = ?", [hash, user.id]);
 
-    logHistory('etudiant', user.id, user.nom, 'Changement Mot de Passe', 'L\'étudiant a modifié son mot de passe');
+    logAction(
+      req,
+      'etudiant',
+      'Changement Mot de Passe',
+      `L'étudiant ${user.nom} ${user.prenom || ''} (Matricule: ${user.matricule || 'N/A'}) a modifié son mot de passe de connexion`
+    );
     res.json({ success: true });
   });
 

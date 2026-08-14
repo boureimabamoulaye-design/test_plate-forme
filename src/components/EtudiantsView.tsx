@@ -170,7 +170,7 @@ export const EtudiantsView: React.FC = () => {
   return (
     <div>
       {/* Header Bar with Search & Add Button */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, gap: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, gap: 12, flexWrap: 'wrap' }}>
         <div className="search-bar-wrapper">
           <Search className="search-icon" size={16} />
           <input
@@ -182,8 +182,8 @@ export const EtudiantsView: React.FC = () => {
           />
         </div>
 
-        <button onClick={() => setShowAddModal(true)} className="btn btn-primary">
-          <Plus size={16} /> Nouveau Étudiant
+        <button onClick={() => setShowAddModal(true)} className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
+          <Plus size={16} /> Inscrire un étudiant
         </button>
       </div>
 

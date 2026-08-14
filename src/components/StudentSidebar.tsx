@@ -8,7 +8,8 @@ import {
   BookOpen,
   LogOut,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  X
 } from 'lucide-react';
 
 interface StudentSidebarProps {
@@ -52,13 +53,23 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
           )}
         </div>
 
-        {/* Collapse / Expand Toggle Button */}
+        {/* Collapse / Expand Toggle Button for Desktop */}
         <button
           onClick={onToggleCollapse}
           className="sidebar-toggle-btn hide-mobile"
           title={isCollapsed ? "Agrandir le menu" : "Réduire le menu (Logos uniquement)"}
         >
           {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+        </button>
+
+        {/* Mobile Close Button */}
+        <button
+          onClick={onClose}
+          className="sidebar-mobile-close-btn show-mobile"
+          title="Fermer le menu"
+          aria-label="Fermer le menu"
+        >
+          <X size={18} />
         </button>
       </div>
 

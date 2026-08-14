@@ -74,12 +74,12 @@ export const AnneesView: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ fontSize: 16, fontWeight: 700 }}>Gestion des Années Académiques</h2>
           <p style={{ fontSize: 13, color: '#64748b' }}>Activez l'année en cours pour cloisonner les inscriptions et les notes.</p>
         </div>
-        <button onClick={() => setShowModal(true)} className="btn btn-primary">
+        <button onClick={() => setShowModal(true)} className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
           <Plus size={16} /> Nouvelle Année Académique
         </button>
       </div>

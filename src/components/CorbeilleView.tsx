@@ -62,7 +62,7 @@ export const CorbeilleView: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ fontSize: 16, fontWeight: 700 }}>Corbeille de Recyclage</h2>
           <p style={{ fontSize: 13, color: '#64748b' }}>
@@ -70,7 +70,7 @@ export const CorbeilleView: React.FC = () => {
           </p>
         </div>
         {items.length > 0 && (
-          <button onClick={handleEmptyTrash} className="btn btn-danger btn-sm">
+          <button onClick={handleEmptyTrash} className="btn btn-danger btn-sm" style={{ whiteSpace: 'nowrap' }}>
             <Trash2 size={16} />
             <span>Vider la Corbeille</span>
           </button>

@@ -77,12 +77,12 @@ export const SemestresView: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ fontSize: 16, fontWeight: 700 }}>Gestion des Semestres</h2>
           <p style={{ fontSize: 13, color: '#64748b' }}>Organisez les périodes d'évaluation académique (S1, S2...).</p>
         </div>
-        <button onClick={openAdd} className="btn btn-primary">
+        <button onClick={openAdd} className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
           <Plus size={16} /> Ajouter un Semestre
         </button>
       </div>

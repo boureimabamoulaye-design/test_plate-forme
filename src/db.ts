@@ -501,11 +501,22 @@ function seedSchemaAndData(database: Database) {
     ('admin', 'Système', 'Initialisation', 'Base de données test_univ initialisée avec succès');`);
 }
 
-export function logHistory(user_type: 'admin' | 'etudiant', user_id: number | null, user_nom: string, action: string, details: string = '') {
-  executeRun(
-    "INSERT INTO historique (utilisateur_type, utilisateur_id, utilisateur_nom, action, details) VALUES (?, ?, ?, ?, ?)",
-    [user_type, user_id, user_nom, action, details]
-  );
+export function logHistory(
+  user_type: 'admin' | 'etudiant' | 'system' | string,
+  user_id: number | null,
+  user_nom: string,
+  action: string,
+  details: string = '',
+  ip: string = '127.0.0.1'
+) {
+  try {
+    executeRun(
+      "INSERT INTO historique (utilisateur_type, utilisateur_id, utilisateur_nom, action, details, ip) VALUES (?, ?, ?, ?, ?, ?)",
+      [user_type, user_id, user_nom, action, details, ip || '127.0.0.1']
+    );
+  } catch (e) {
+    console.error("Erreur lors de l'enregistrement dans l'historique:", e);
+  }
 }
 
 export function moveToTrash(table: string, id: number, deleted_by: string = 'Admin') {

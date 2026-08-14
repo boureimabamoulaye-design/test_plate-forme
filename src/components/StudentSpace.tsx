@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { Filiere } from '../types';
+import { exportElementToPDF } from '../utils/pdfExport';
 
 interface StudentSpaceProps {
   currentTab: string;
@@ -50,56 +51,41 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
   const [passSuccess, setPassSuccess] = useState(false);
   const [passError, setPassError] = useState('');
 
-  // Profile Edit form
-  const [showEditProfileModal, setShowEditProfileModal] = useState(false);
-  const [profileSuccess, setProfileSuccess] = useState(false);
-  const [profileError, setProfileError] = useState('');
-  const [profileFormData, setProfileFormData] = useState({
-    date_naissance: '',
-    lieu_naissance: '',
-    sexe: 'M',
-    telephone: '',
-    email: '',
-    tuteur: ''
-  });
+  // PDF Export State
+  const [exportingPdf, setExportingPdf] = useState(false);
 
-  useEffect(() => {
-    if (profileData?.student) {
-      setProfileFormData({
-        date_naissance: profileData.student.date_naissance || '',
-        lieu_naissance: profileData.student.lieu_naissance || '',
-        sexe: profileData.student.sexe || 'M',
-        telephone: profileData.student.telephone || '',
-        email: profileData.student.email || '',
-        tuteur: profileData.student.tuteur || ''
-      });
-    }
-  }, [profileData]);
+  const handleExportPDF = async (elementId: string, defaultFilename: string) => {
+    const element = document.getElementById(elementId);
+    if (!element) return;
 
-  const handleUpdateProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setProfileSuccess(false);
-    setProfileError('');
-    try {
-      const res = await fetch('/api/student/profile', {
-        method: 'PUT',
+    // Send audit log
+    if (token) {
+      fetch('/api/audit/client-log', {
+        method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify(profileFormData)
+        body: JSON.stringify({
+          action: 'Export / Impression PDF',
+          details: `Génération et téléchargement du document '${defaultFilename}' (Espace Étudiant - jsPDF & html2canvas)`
+        })
+      }).catch(() => {});
+    }
+
+    setExportingPdf(true);
+    try {
+      await exportElementToPDF(element, {
+        filename: defaultFilename,
+        margin: 6,
+        quality: 0.98,
+        orientation: 'portrait'
       });
-      const json = await res.json();
-      if (json.success) {
-        setProfileSuccess(true);
-        setShowEditProfileModal(false);
-        if (token) loadAllStudentData(token);
-      } else {
-        setProfileError(json.error || 'Erreur lors de la mise à jour.');
-      }
     } catch (err) {
-      console.error(err);
-      setProfileError('Erreur de connexion.');
+      console.error('Erreur lors de l\'exportation PDF avec jsPDF / html2canvas:', err);
+      window.print();
+    } finally {
+      setExportingPdf(false);
     }
   };
 
@@ -392,23 +378,14 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
           <div className="card">
             <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 className="card-title">Informations Personnelles</h2>
-              {profileData?.student && (
-                <button
-                  type="button"
-                  onClick={() => setShowEditProfileModal(true)}
-                  className="btn btn-secondary btn-sm"
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}
-                >
-                  ✏️ Modifier mes coordonnées
-                </button>
-              )}
+              <span className="badge badge-success" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                🔒 Données Certifiées
+              </span>
             </div>
 
-            {profileSuccess && (
-              <div style={{ padding: 12, backgroundColor: '#ecfdf5', color: '#166534', borderRadius: 8, marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
-                ✓ Vos informations ont été mises à jour avec succès et sont désormais transmises à l'administration.
-              </div>
-            )}
+            <div style={{ padding: 10, backgroundColor: '#f8fafc', color: '#475569', borderRadius: 8, marginBottom: 16, fontSize: 12, border: '1px solid #e2e8f0' }}>
+              ℹ️ Vos informations sont enregistrées et sécurisées. Pour toute modification ou mise à jour, veuillez contacter l'administration de l'établissement.
+            </div>
 
             {profileData?.student ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 14 }}>
@@ -535,75 +512,32 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
         </div>
       )}
 
-      {/* 3. Bulletin de Notes (Style Classic Officiel à Colonnes, Sans Cubes) */}
+      {/* 3. Bulletin de Notes (Format Compact & Raffiné) */}
       {currentTab === 'bulletin' && (
-        <div className="bulletin-container classic-bulletin">
-          {/* Header Officiel Académique */}
-          <div className="bulletin-header" style={{ marginBottom: 20 }}>
-            <div className="univ-info">
-              <h1 style={{ color: '#1e3a8a', textTransform: 'uppercase', fontSize: 20, margin: 0 }}>
-                UNIVERSITÉ UNIVERGESTION
-              </h1>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px', marginTop: 3 }}>
-                République du Mali • Ministère de l'Enseignement Supérieur
-              </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                Direction des Examens et de la Scolarité
-              </div>
-            </div>
-            <div className="bulletin-title" style={{ textAlign: 'right' }}>
-              <h2 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.3px', margin: 0 }}>
-                RELEVÉ DE NOTES & RÉSULTATS
-              </h2>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#2563eb', marginTop: 4 }}>
-                Année Académique : {bulletinData?.inscription?.annee_academique || '2025-2026'}
-              </div>
-            </div>
+        <div id="bulletin-pdf-card" className="bulletin-container classic-bulletin" style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: 10 }}>
+          {/* Semester Filter Dropdown */}
+          <div className="hide-print">
+            {renderSemesterFilter()}
           </div>
 
-          {/* Student Info Box - Frame format */}
-          {bulletinData?.student && (
-            <div style={{
-              border: '1px solid #cbd5e1',
-              borderRadius: 8,
-              padding: '14px 18px',
-              marginBottom: 20,
-              backgroundColor: '#f8fafc',
-              fontSize: 13,
-              lineHeight: '1.8'
-            }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '8px 24px' }}>
-                <div><strong>Matricule :</strong> <span style={{ color: '#2563eb', fontWeight: 700 }}>{bulletinData.student.matricule}</span></div>
-                <div><strong>Filière :</strong> <span style={{ fontWeight: 700 }}>{bulletinData.inscription?.filiere_nom}</span></div>
-                <div><strong>Nom & Prénom :</strong> <span style={{ textTransform: 'uppercase', fontWeight: 700 }}>{bulletinData.student.nom}</span> {bulletinData.student.prenom}</div>
-                <div><strong>Session :</strong> <span style={{ fontWeight: 600 }}>Normale</span></div>
-                <div><strong>Né(e) le :</strong> {bulletinData.student.date_naissance || 'N/A'} à {bulletinData.student.lieu_naissance || 'N/A'}</div>
-                <div><strong>Sexe :</strong> {bulletinData.student.sexe === 'M' ? 'Masculin' : 'Féminin'}</div>
-              </div>
-            </div>
-          )}
-
-          {/* Semester Filter Dropdown */}
-          {renderSemesterFilter()}
-
-          {/* Classic Multi-Column Table (No Cubes/Cards) */}
+          {/* Classic Multi-Column Table (Compact) */}
           <div className="table-responsive" style={{ marginBottom: 0 }}>
             <table style={{
               width: '100%',
               borderCollapse: 'collapse',
-              fontSize: '13px',
+              fontSize: '12px',
               border: '1px solid #cbd5e1',
               backgroundColor: '#ffffff'
             }}>
               <thead>
-                <tr style={{ backgroundColor: '#f1f5f9', borderBottom: '2px solid #cbd5e1', color: '#0f172a' }}>
-                  <th style={{ padding: '10px 12px', borderRight: '1px solid #cbd5e1', textAlign: 'left', width: '28%' }}>Matière / Intitulé UE</th>
-                  <th style={{ padding: '10px 12px', borderRight: '1px solid #cbd5e1', textAlign: 'center', width: '13%' }}>NOTE CLASSE (40%)</th>
-                  <th style={{ padding: '10px 12px', borderRight: '1px solid #cbd5e1', textAlign: 'center', width: '13%' }}>NOTE EXAMEN (60%)</th>
-                  <th style={{ padding: '10px 12px', borderRight: '1px solid #cbd5e1', textAlign: 'center', width: '14%' }}>Moyenne Générale</th>
-                  <th style={{ padding: '10px 12px', borderRight: '1px solid #cbd5e1', textAlign: 'center', width: '9%' }}>Crédit</th>
-                  <th style={{ padding: '10px 12px', borderRight: '1px solid #cbd5e1', textAlign: 'center', width: '11%' }}>Mention</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'center', width: '12%' }}>Statut</th>
+                <tr style={{ backgroundColor: '#f1f5f9', borderBottom: '2px solid #cbd5e1', color: '#0f172a', fontSize: '11px' }}>
+                  <th style={{ padding: '6px 8px', borderRight: '1px solid #cbd5e1', textAlign: 'left', width: '30%' }}>Matière / Intitulé UE</th>
+                  <th style={{ padding: '6px 8px', borderRight: '1px solid #cbd5e1', textAlign: 'center', width: '13%' }}>NOTE CLASSE (40%)</th>
+                  <th style={{ padding: '6px 8px', borderRight: '1px solid #cbd5e1', textAlign: 'center', width: '13%' }}>NOTE EXAMEN (60%)</th>
+                  <th style={{ padding: '6px 8px', borderRight: '1px solid #cbd5e1', textAlign: 'center', width: '14%' }}>Moyenne Générale</th>
+                  <th style={{ padding: '6px 8px', borderRight: '1px solid #cbd5e1', textAlign: 'center', width: '9%' }}>Crédit</th>
+                  <th style={{ padding: '6px 8px', borderRight: '1px solid #cbd5e1', textAlign: 'center', width: '10%' }}>Mention</th>
+                  <th style={{ padding: '6px 8px', textAlign: 'center', width: '11%' }}>Statut</th>
                 </tr>
               </thead>
               <tbody>
@@ -617,7 +551,7 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                   if (filteredNotes.length === 0) {
                     return (
                       <tr>
-                        <td colSpan={7} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>
+                        <td colSpan={7} style={{ textAlign: 'center', padding: 16, color: '#64748b', fontSize: '12px' }}>
                           {selectedSemestre === 'ALL'
                             ? 'Aucune note saisie pour le moment.'
                             : `Aucune note disponible pour le semestre ${selectedSemestre}.`}
@@ -636,37 +570,37 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
 
                     return (
                       <tr key={n.id || idx} style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: idx % 2 === 0 ? '#ffffff' : '#fafafa' }}>
-                        <td style={{ padding: '10px 12px', borderRight: '1px solid #e2e8f0' }}>
-                          <div style={{ fontWeight: 700, color: '#2563eb', fontSize: '11px' }}>{n.matiere_code} ({n.semestre_code})</div>
-                          <div style={{ fontWeight: 600, color: '#0f172a' }}>{n.matiere_nom}</div>
+                        <td style={{ padding: '6px 8px', borderRight: '1px solid #e2e8f0' }}>
+                          <div style={{ fontWeight: 700, color: '#2563eb', fontSize: '10.5px' }}>{n.matiere_code} ({n.semestre_code})</div>
+                          <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '12px' }}>{n.matiere_nom}</div>
                         </td>
-                        <td style={{ padding: '10px 12px', borderRight: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 600 }}>
+                        <td style={{ padding: '6px 8px', borderRight: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 600 }}>
                           {Number(nc).toFixed(2)} / 20
                         </td>
-                        <td style={{ padding: '10px 12px', borderRight: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 600 }}>
+                        <td style={{ padding: '6px 8px', borderRight: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 600 }}>
                           {Number(ne).toFixed(2)} / 20
                         </td>
                         <td style={{
-                          padding: '10px 12px',
+                          padding: '6px 8px',
                           borderRight: '1px solid #e2e8f0',
                           textAlign: 'center',
                           fontWeight: 800,
-                          fontSize: '14px',
+                          fontSize: '12.5px',
                           color: isValide ? '#15803d' : '#b91c1c'
                         }}>
                           {Number(mg).toFixed(2)} / 20
                         </td>
-                        <td style={{ padding: '10px 12px', borderRight: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 700 }}>
+                        <td style={{ padding: '6px 8px', borderRight: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 600, fontSize: '11.5px' }}>
                           {credit} ECTS
                         </td>
-                        <td style={{ padding: '10px 12px', borderRight: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 600, fontSize: '12px' }}>
+                        <td style={{ padding: '6px 8px', borderRight: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 600, fontSize: '11px' }}>
                           {mention}
                         </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                        <td style={{ padding: '6px 8px', textAlign: 'center' }}>
                           {isValide ? (
-                            <span className="badge badge-success">Validé</span>
+                            <span className="badge badge-success" style={{ fontSize: '10.5px', padding: '2px 8px' }}>Validé</span>
                           ) : (
-                            <span className="badge badge-danger">Ajourné</span>
+                            <span className="badge badge-danger" style={{ fontSize: '10.5px', padding: '2px 8px' }}>Ajourné</span>
                           )}
                         </td>
                       </tr>
@@ -675,56 +609,56 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                 })()}
               </tbody>
 
-              {/* Tabular Footer Summary Rows */}
+              {/* Tabular Footer Summary Rows (Compact) */}
               {bulletinData?.moyennes && (
-                <tfoot style={{ borderTop: '2px solid #cbd5e1', backgroundColor: '#f8fafc' }}>
+                <tfoot style={{ borderTop: '2px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '11.5px' }}>
                   <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
-                    <td colSpan={3} style={{ padding: '10px 12px', fontWeight: 700, textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#475569' }}>
+                    <td colSpan={3} style={{ padding: '6px 8px', fontWeight: 700, textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#475569' }}>
                       MOYENNE SEMESTRE 1 (S1) :
                     </td>
-                    <td style={{ padding: '10px 12px', fontWeight: 800, textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '13.5px', color: '#0f172a' }}>
+                    <td style={{ padding: '6px 8px', fontWeight: 800, textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '12.5px', color: '#0f172a' }}>
                       {bulletinData.moyennes.moyS1} / 20
                     </td>
-                    <td colSpan={3} style={{ padding: '10px 12px', textAlign: 'center', fontSize: '12px', fontWeight: 600 }}>
+                    <td colSpan={3} style={{ padding: '6px 8px', textAlign: 'center', fontSize: '11px', fontWeight: 600 }}>
                       {bulletinData.moyennes.moyS1 !== 'N/A' && Number(bulletinData.moyennes.moyS1) >= 10 ? 'S1 Validé' : 'S1 Ajourné'}
                     </td>
                   </tr>
 
                   <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
-                    <td colSpan={3} style={{ padding: '10px 12px', fontWeight: 700, textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#475569' }}>
+                    <td colSpan={3} style={{ padding: '6px 8px', fontWeight: 700, textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#475569' }}>
                       MOYENNE SEMESTRE 2 (S2) :
                     </td>
-                    <td style={{ padding: '10px 12px', fontWeight: 800, textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '13.5px', color: '#0f172a' }}>
+                    <td style={{ padding: '6px 8px', fontWeight: 800, textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '12.5px', color: '#0f172a' }}>
                       {bulletinData.moyennes.moyS2} / 20
                     </td>
-                    <td colSpan={3} style={{ padding: '10px 12px', textAlign: 'center', fontSize: '12px', fontWeight: 600 }}>
+                    <td colSpan={3} style={{ padding: '6px 8px', textAlign: 'center', fontSize: '11px', fontWeight: 600 }}>
                       {bulletinData.moyennes.moyS2 !== 'N/A' && Number(bulletinData.moyennes.moyS2) >= 10 ? 'S2 Validé' : 'S2 Ajourné'}
                     </td>
                   </tr>
 
                   {bulletinData.moyennes.totalCreditsValides !== undefined && (
                     <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
-                      <td colSpan={3} style={{ padding: '10px 12px', fontWeight: 700, textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#475569' }}>
+                      <td colSpan={3} style={{ padding: '6px 8px', fontWeight: 700, textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#475569' }}>
                         TOTAL CRÉDITS CAPITALISÉS :
                       </td>
-                      <td style={{ padding: '10px 12px', fontWeight: 800, textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '13.5px', color: '#15803d' }}>
+                      <td style={{ padding: '6px 8px', fontWeight: 800, textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '12.5px', color: '#15803d' }}>
                         {bulletinData.moyennes.totalCreditsValides} / {bulletinData.moyennes.totalCreditsPossibles || 60} ECTS
                       </td>
-                      <td colSpan={3} style={{ padding: '10px 12px', textAlign: 'center', fontSize: '12px', fontWeight: 600, color: '#15803d' }}>
+                      <td colSpan={3} style={{ padding: '6px 8px', textAlign: 'center', fontSize: '11px', fontWeight: 600, color: '#15803d' }}>
                         Crédits Capitalisés
                       </td>
                     </tr>
                   )}
 
                   <tr style={{ backgroundColor: '#eff6ff', fontWeight: 800 }}>
-                    <td colSpan={3} style={{ padding: '12px 14px', textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#1e40af', fontSize: '13.5px' }}>
+                    <td colSpan={3} style={{ padding: '8px 10px', textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#1e40af', fontSize: '12px' }}>
                       MOYENNE GÉNÉRALE ANNUELLE :
                     </td>
-                    <td style={{ padding: '12px 14px', textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '16px', color: '#1d4ed8' }}>
+                    <td style={{ padding: '8px 10px', textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '14px', color: '#1d4ed8' }}>
                       {bulletinData.moyennes.moyAnnuelle} / 20
                     </td>
-                    <td colSpan={3} style={{ padding: '12px 14px', textAlign: 'center' }}>
-                      <span className={`badge ${bulletinData.moyennes.decision === 'Admis' ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: '12px' }}>
+                    <td colSpan={3} style={{ padding: '8px 10px', textAlign: 'center' }}>
+                      <span className={`badge ${bulletinData.moyennes.decision === 'Admis' ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: '11px', padding: '3px 10px' }}>
                         {bulletinData.moyennes.decision === 'Admis' ? `ADMIS (${bulletinData.moyennes.mention})` : `AJOURNÉ`}
                       </span>
                     </td>
@@ -734,35 +668,51 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
             </table>
           </div>
 
-          {/* Signatures & Cachet Block */}
+          {/* Signatures & Cachet Block (Compact) */}
           <div style={{
-            marginTop: 28,
+            marginTop: 18,
             display: 'flex',
-            justify: 'space-between',
+            justifyContent: 'space-between',
             alignItems: 'flex-start',
-            paddingTop: 16,
+            paddingTop: 12,
             borderTop: '1px dashed #cbd5e1',
-            fontSize: 12,
-            color: '#475569'
+            fontSize: 11,
+            color: '#475569',
+            flexWrap: 'wrap',
+            gap: 12
           }}>
             <div>
               <div>Fait à Bamako, le {new Date().toLocaleDateString('fr-FR')}</div>
-              <div style={{ fontStyle: 'italic', marginTop: 4 }}>Document officiel délivré par le service des scolarités.</div>
+              <div style={{ fontStyle: 'italic', marginTop: 2, color: '#64748b' }}>Document officiel délivré par le service des scolarités.</div>
             </div>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontWeight: 700, textTransform: 'uppercase', color: '#0f172a' }}>
+            <div style={{ textAlign: 'center', minWidth: 180 }}>
+              <div style={{ fontWeight: 700, textTransform: 'uppercase', color: '#0f172a', fontSize: 11 }}>
                 Le Directeur des Examens et de la Scolarité
               </div>
-              <div style={{ height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontStyle: 'italic', fontSize: 11 }}>
+              <div style={{ height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontStyle: 'italic', fontSize: 10.5 }}>
                 [ Signature & Cachet Officiel ]
               </div>
             </div>
           </div>
 
-          {/* Action Button */}
-          <div className="hide-print" style={{ marginTop: 24, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-            <button onClick={() => window.print()} className="btn btn-primary" style={{ borderRadius: 20 }}>
-              <Printer size={16} /> Imprimer le Bulletin
+          {/* Action Buttons */}
+          <div className="hide-print" style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                const studentName = bulletinData?.student ? `${bulletinData.student.nom}_${bulletinData.student.prenom}` : 'Etudiant';
+                const matricule = bulletinData?.student?.matricule || '2025';
+                handleExportPDF('bulletin-pdf-card', `Bulletin_${studentName}_${matricule}.pdf`);
+              }}
+              disabled={exportingPdf}
+              className="btn btn-secondary btn-sm"
+              style={{ borderRadius: 20, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
+            >
+              <Download size={15} />
+              <span>{exportingPdf ? 'Génération du PDF...' : 'Exporter en PDF'}</span>
+            </button>
+            <button type="button" onClick={() => window.print()} className="btn btn-primary btn-sm" style={{ borderRadius: 20, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+              <Printer size={15} /> Imprimer le Bulletin
             </button>
           </div>
         </div>
@@ -840,91 +790,93 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
         </div>
       )}
 
-      {/* 5. Examen (Présentation Structurée sous Forme de Tableau en Colonnes) */}
+      {/* 5. Examen (Format Compact & Présentation Structurée) */}
       {currentTab === 'examen' && (
-        <div className="card">
-          <div className="card-header" style={{ marginBottom: 16 }}>
+        <div id="examen-pdf-card" className="card" style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: 10 }}>
+          <div className="card-header" style={{ marginBottom: 12 }}>
             <div>
-              <h2 className="card-title">Résultats des Examens & Décision du Jury</h2>
-              <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+              <h2 className="card-title" style={{ fontSize: 15 }}>Résultats des Examens & Décision du Jury</h2>
+              <p style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
                 Bilan synthétique et résultats des épreuves d'évaluation académique.
               </p>
             </div>
           </div>
 
-          {renderSemesterFilter()}
+          <div className="hide-print">
+            {renderSemesterFilter()}
+          </div>
 
-          {/* Table 1 : Bilan Récapitulatif des Examens */}
-          <div className="table-responsive" style={{ marginBottom: 24 }}>
-            <table className="data-table">
+          {/* Table 1 : Bilan Récapitulatif des Examens (Compact) */}
+          <div className="table-responsive" style={{ marginBottom: 16 }}>
+            <table className="data-table" style={{ fontSize: 12 }}>
               <thead>
-                <tr>
-                  <th style={{ width: '40%' }}>Évaluation & Décision Académique</th>
-                  <th style={{ width: '30%', textAlign: 'center' }}>Moyenne / Résultat</th>
-                  <th style={{ width: '30%', textAlign: 'center' }}>Appréciation / Statut</th>
+                <tr style={{ fontSize: 11 }}>
+                  <th style={{ width: '40%', padding: '6px 10px' }}>Évaluation & Décision Académique</th>
+                  <th style={{ width: '30%', textAlign: 'center', padding: '6px 10px' }}>Moyenne / Résultat</th>
+                  <th style={{ width: '30%', textAlign: 'center', padding: '6px 10px' }}>Appréciation / Statut</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td><strong>Moyenne Semestre 1 (S1)</strong></td>
-                  <td style={{ textAlign: 'center', fontWeight: 800, fontSize: 14 }}>
+                  <td style={{ padding: '6px 10px' }}><strong>Moyenne Semestre 1 (S1)</strong></td>
+                  <td style={{ textAlign: 'center', fontWeight: 800, fontSize: 12.5, padding: '6px 10px' }}>
                     {examenData?.moyS1 !== 'N/A' && examenData?.moyS1 !== undefined ? `${examenData.moyS1} / 20` : 'N/A'}
                   </td>
-                  <td style={{ textAlign: 'center' }}>
+                  <td style={{ textAlign: 'center', padding: '6px 10px' }}>
                     {examenData?.moyS1 !== 'N/A' && examenData?.moyS1 !== undefined ? (
-                      Number(examenData.moyS1) >= 10 ? <span className="badge badge-success">S1 Validé</span> : <span className="badge badge-danger">S1 Non Validé</span>
-                    ) : <span className="badge badge-warning">En attente</span>}
+                      Number(examenData.moyS1) >= 10 ? <span className="badge badge-success" style={{ fontSize: '10.5px', padding: '2px 8px' }}>S1 Validé</span> : <span className="badge badge-danger" style={{ fontSize: '10.5px', padding: '2px 8px' }}>S1 Non Validé</span>
+                    ) : <span className="badge badge-warning" style={{ fontSize: '10.5px', padding: '2px 8px' }}>En attente</span>}
                   </td>
                 </tr>
 
                 <tr>
-                  <td><strong>Moyenne Semestre 2 (S2)</strong></td>
-                  <td style={{ textAlign: 'center', fontWeight: 800, fontSize: 14 }}>
+                  <td style={{ padding: '6px 10px' }}><strong>Moyenne Semestre 2 (S2)</strong></td>
+                  <td style={{ textAlign: 'center', fontWeight: 800, fontSize: 12.5, padding: '6px 10px' }}>
                     {examenData?.moyS2 !== 'N/A' && examenData?.moyS2 !== undefined ? `${examenData.moyS2} / 20` : 'N/A'}
                   </td>
-                  <td style={{ textAlign: 'center' }}>
+                  <td style={{ textAlign: 'center', padding: '6px 10px' }}>
                     {examenData?.moyS2 !== 'N/A' && examenData?.moyS2 !== undefined ? (
-                      Number(examenData.moyS2) >= 10 ? <span className="badge badge-success">S2 Validé</span> : <span className="badge badge-danger">S2 Non Validé</span>
-                    ) : <span className="badge badge-warning">En attente</span>}
+                      Number(examenData.moyS2) >= 10 ? <span className="badge badge-success" style={{ fontSize: '10.5px', padding: '2px 8px' }}>S2 Validé</span> : <span className="badge badge-danger" style={{ fontSize: '10.5px', padding: '2px 8px' }}>S2 Non Validé</span>
+                    ) : <span className="badge badge-warning" style={{ fontSize: '10.5px', padding: '2px 8px' }}>En attente</span>}
                   </td>
                 </tr>
 
                 <tr style={{ backgroundColor: '#eff6ff' }}>
-                  <td><strong style={{ color: '#1d4ed8' }}>Moyenne Générale Annuelle</strong></td>
-                  <td style={{ textAlign: 'center', fontWeight: 800, fontSize: 15, color: '#1d4ed8' }}>
+                  <td style={{ padding: '7px 10px' }}><strong style={{ color: '#1d4ed8' }}>Moyenne Générale Annuelle</strong></td>
+                  <td style={{ textAlign: 'center', fontWeight: 800, fontSize: 13.5, color: '#1d4ed8', padding: '7px 10px' }}>
                     {examenData?.moyAnnuelle !== 'N/A' && examenData?.moyAnnuelle !== undefined ? `${examenData.moyAnnuelle} / 20` : 'N/A'}
                   </td>
-                  <td style={{ textAlign: 'center' }}>
-                    <span className="badge badge-blue" style={{ fontSize: 11 }}>
+                  <td style={{ textAlign: 'center', padding: '7px 10px' }}>
+                    <span className="badge badge-blue" style={{ fontSize: 10.5, padding: '2px 6px' }}>
                       Calcul : (S1 + S2) / 2
                     </span>
                   </td>
                 </tr>
 
                 <tr>
-                  <td><strong>Mention Acquisitive du Jury</strong></td>
-                  <td style={{ textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
+                  <td style={{ padding: '6px 10px' }}><strong>Mention Acquisitive du Jury</strong></td>
+                  <td style={{ textAlign: 'center', fontWeight: 700, color: '#0f172a', padding: '6px 10px', fontSize: 12 }}>
                     {examenData?.mention || 'En attente'}
                   </td>
-                  <td style={{ textAlign: 'center' }}>
-                    <span className="badge badge-blue">{examenData?.mention !== 'En attente' ? 'Mention Attribuée' : 'Délibération'}</span>
+                  <td style={{ textAlign: 'center', padding: '6px 10px' }}>
+                    <span className="badge badge-blue" style={{ fontSize: 10.5, padding: '2px 8px' }}>{examenData?.mention !== 'En attente' ? 'Mention Attribuée' : 'Délibération'}</span>
                   </td>
                 </tr>
 
                 <tr style={{ backgroundColor: '#f8fafc' }}>
-                  <td><strong style={{ textTransform: 'uppercase', color: '#0f172a' }}>Décision Finale du Jury</strong></td>
-                  <td style={{ textAlign: 'center' }}>
-                    <span className={`badge ${examenData?.decision === 'Admis' ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: 13, padding: '6px 14px' }}>
+                  <td style={{ padding: '7px 10px' }}><strong style={{ textTransform: 'uppercase', color: '#0f172a', fontSize: 11.5 }}>Décision Finale du Jury</strong></td>
+                  <td style={{ textAlign: 'center', padding: '7px 10px' }}>
+                    <span className={`badge ${examenData?.decision === 'Admis' ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: 11.5, padding: '4px 10px' }}>
                       {examenData?.decision || 'En attente'}
                     </span>
                   </td>
-                  <td style={{ textAlign: 'center' }}>
+                  <td style={{ textAlign: 'center', padding: '7px 10px' }}>
                     {examenData?.decision === 'Admis' ? (
-                      <span className="badge badge-success">Passage Autorisé</span>
+                      <span className="badge badge-success" style={{ fontSize: 10.5, padding: '2px 8px' }}>Passage Autorisé</span>
                     ) : examenData?.decision === 'Ajourné' ? (
-                      <span className="badge badge-danger">Session de Rachat</span>
+                      <span className="badge badge-danger" style={{ fontSize: 10.5, padding: '2px 8px' }}>Session de Rachat</span>
                     ) : (
-                      <span className="badge badge-warning">En cours</span>
+                      <span className="badge badge-warning" style={{ fontSize: 10.5, padding: '2px 8px' }}>En cours</span>
                     )}
                   </td>
                 </tr>
@@ -932,21 +884,21 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
             </table>
           </div>
 
-          {/* Table 2 : Détail des Notes d'Examen par Matière */}
+          {/* Table 2 : Détail des Notes d'Examen par Matière (Compact) */}
           {bulletinData?.notes && bulletinData.notes.length > 0 && (
             <div>
-              <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, color: '#1e293b' }}>
+              <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, color: '#1e293b' }}>
                 Détail des Épreuves par Unité d'Enseignement
               </h3>
               <div className="table-responsive">
-                <table className="data-table">
+                <table className="data-table" style={{ fontSize: 12 }}>
                   <thead>
-                    <tr>
-                      <th style={{ width: '15%' }}>Code UE</th>
-                      <th style={{ width: '45%' }}>Matière / Épreuve</th>
-                      <th style={{ width: '15%', textAlign: 'center' }}>Semestre</th>
-                      <th style={{ width: '12%', textAlign: 'center' }}>Note / 20</th>
-                      <th style={{ width: '13%', textAlign: 'center' }}>Résultat</th>
+                    <tr style={{ fontSize: 11 }}>
+                      <th style={{ width: '15%', padding: '6px 10px' }}>Code UE</th>
+                      <th style={{ width: '45%', padding: '6px 10px' }}>Matière / Épreuve</th>
+                      <th style={{ width: '15%', textAlign: 'center', padding: '6px 10px' }}>Semestre</th>
+                      <th style={{ width: '12%', textAlign: 'center', padding: '6px 10px' }}>Note / 20</th>
+                      <th style={{ width: '13%', textAlign: 'center', padding: '6px 10px' }}>Résultat</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -959,7 +911,7 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                       if (filteredExams.length === 0) {
                         return (
                           <tr>
-                            <td colSpan={5} style={{ textAlign: 'center', padding: 16, color: '#64748b' }}>
+                            <td colSpan={5} style={{ textAlign: 'center', padding: 14, color: '#64748b', fontSize: 12 }}>
                               Aucun examen enregistré pour le semestre {selectedSemestre}.
                             </td>
                           </tr>
@@ -968,17 +920,17 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
 
                       return filteredExams.map((n: any) => (
                         <tr key={n.id}>
-                          <td><strong style={{ color: '#2563eb' }}>{n.matiere_code}</strong></td>
-                          <td style={{ fontWeight: 600 }}>{n.matiere_nom}</td>
-                          <td style={{ textAlign: 'center' }}>{n.semestre_code}</td>
-                          <td style={{ textAlign: 'center', fontWeight: 800, color: n.note >= 10 ? '#15803d' : '#b91c1c' }}>
+                          <td style={{ padding: '6px 10px' }}><strong style={{ color: '#2563eb', fontSize: 11 }}>{n.matiere_code}</strong></td>
+                          <td style={{ fontWeight: 600, padding: '6px 10px', fontSize: 12 }}>{n.matiere_nom}</td>
+                          <td style={{ textAlign: 'center', padding: '6px 10px', fontSize: 11 }}>{n.semestre_code}</td>
+                          <td style={{ textAlign: 'center', fontWeight: 800, color: n.note >= 10 ? '#15803d' : '#b91c1c', padding: '6px 10px', fontSize: 12.5 }}>
                             {Number(n.note).toFixed(2)}
                           </td>
-                          <td style={{ textAlign: 'center' }}>
+                          <td style={{ textAlign: 'center', padding: '6px 10px' }}>
                             {n.note >= 10 ? (
-                              <span className="badge badge-success">Validé</span>
+                              <span className="badge badge-success" style={{ fontSize: '10.5px', padding: '2px 8px' }}>Validé</span>
                             ) : (
-                              <span className="badge badge-danger">Ajourné</span>
+                              <span className="badge badge-danger" style={{ fontSize: '10.5px', padding: '2px 8px' }}>Ajourné</span>
                             )}
                           </td>
                         </tr>
@@ -989,6 +941,27 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
               </div>
             </div>
           )}
+
+          {/* Action Buttons */}
+          <div className="hide-print" style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                const studentName = profileData?.student ? `${profileData.student.nom}_${profileData.student.prenom}` : 'Etudiant';
+                const matricule = profileData?.student?.matricule || '2025';
+                handleExportPDF('examen-pdf-card', `Resultats_Examens_${studentName}_${matricule}.pdf`);
+              }}
+              disabled={exportingPdf}
+              className="btn btn-secondary btn-sm"
+              style={{ borderRadius: 20, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
+            >
+              <Download size={15} />
+              <span>{exportingPdf ? 'Génération du PDF...' : 'Exporter en PDF'}</span>
+            </button>
+            <button type="button" onClick={() => window.print()} className="btn btn-primary btn-sm" style={{ borderRadius: 20, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+              <Printer size={15} /> Imprimer les Résultats
+            </button>
+          </div>
         </div>
       )}
 
@@ -1046,102 +1019,6 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
               </div>
             ));
           })()}
-        </div>
-      )}
-
-      {/* Edit Personal Profile Modal */}
-      {showEditProfileModal && (
-        <div className="modal-overlay active">
-          <div className="modal-card">
-            <div className="modal-header">
-              <h3 className="modal-title">Mettre à jour mes informations personnelles</h3>
-              <button onClick={() => setShowEditProfileModal(false)} className="modal-close"><X size={20} /></button>
-            </div>
-
-            {profileError && (
-              <div style={{ padding: 12, backgroundColor: '#fef2f2', color: '#dc2626', borderRadius: 8, marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
-                {profileError}
-              </div>
-            )}
-
-            <form onSubmit={handleUpdateProfile}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div className="form-group">
-                  <label className="form-label">Date de Naissance</label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    value={profileFormData.date_naissance}
-                    onChange={(e) => setProfileFormData({ ...profileFormData, date_naissance: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Lieu de Naissance</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="Ex: Bamako"
-                    value={profileFormData.lieu_naissance}
-                    onChange={(e) => setProfileFormData({ ...profileFormData, lieu_naissance: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Sexe</label>
-                  <select
-                    className="form-select"
-                    value={profileFormData.sexe}
-                    onChange={(e) => setProfileFormData({ ...profileFormData, sexe: e.target.value })}
-                  >
-                    <option value="M">Masculin (M)</option>
-                    <option value="F">Féminin (F)</option>
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Téléphone</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="+223 00 00 00 00"
-                    value={profileFormData.telephone}
-                    onChange={(e) => setProfileFormData({ ...profileFormData, telephone: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                  <label className="form-label">Adresse Email</label>
-                  <input
-                    type="email"
-                    className="form-input"
-                    placeholder="etudiant@exemple.com"
-                    value={profileFormData.email}
-                    onChange={(e) => setProfileFormData({ ...profileFormData, email: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                  <label className="form-label">Nom du Tuteur Légal / Parent</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="Nom complet du tuteur"
-                    value={profileFormData.tuteur}
-                    onChange={(e) => setProfileFormData({ ...profileFormData, tuteur: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 20 }}>
-                <button type="button" onClick={() => setShowEditProfileModal(false)} className="btn btn-secondary">
-                  Annuler
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Enregistrer & Transmettre à l'Admin
-                </button>
-              </div>
-            </form>
-          </div>
         </div>
       )}
     </div>

@@ -848,34 +848,51 @@ body {
 .login-portal-wrapper {
   min-height: 100vh;
   width: 100vw;
-  background: radial-gradient(circle at 50% 0%, #eff6ff 0%, #f8fafc 70%);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
   position: relative;
+  overflow: hidden;
 }
 
-.login-portal-wrapper::before {
-  content: '';
+.login-bg-overlay {
   position: absolute;
-  top: -100px;
-  right: -100px;
-  width: 400px;
-  height: 400px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(37, 99, 235, 0.08) 0%, rgba(255, 255, 255, 0) 70%);
-  pointer-events: none;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+}
+
+.login-bg-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: brightness(0.85) saturate(1.1);
+  transform: scale(1.02);
+}
+
+.login-bg-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.65) 0%, rgba(30, 58, 138, 0.45) 50%, rgba(15, 23, 42, 0.7) 100%);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .login-portal-card {
   width: 100%;
-  max-width: 460px;
-  background: #ffffff;
+  max-width: 450px;
+  background: rgba(255, 255, 255, 0.98);
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-lg);
-  padding: 36px 32px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.2);
+  padding: 32px 28px;
   position: relative;
   z-index: 10;
 }
@@ -919,13 +936,38 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(15, 23, 42, 0.5);
+  background-color: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  z-index: 999;
+  z-index: 1050;
 }
 
-/* Responsive Rules */
+/* Mobile Utilities */
+.show-mobile {
+  display: none !important;
+}
+
+.sidebar-mobile-close-btn {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  color: var(--text-main);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.sidebar-mobile-close-btn:hover {
+  background: #fee2e2;
+  color: #ef4444;
+  border-color: #fca5a5;
+}
+
+/* Responsive Rules for Tablets & Screens */
 @media (max-width: 1024px) {
   .grid-4 {
     grid-template-columns: repeat(2, 1fr);
@@ -933,9 +975,20 @@ body {
 }
 
 @media (max-width: 768px) {
+  .show-mobile {
+    display: flex !important;
+  }
+
+  .hide-mobile {
+    display: none !important;
+  }
+
   .sidebar {
     transform: translateX(-100%);
-    box-shadow: var(--shadow-lg);
+    box-shadow: 0 0 30px rgba(0, 0, 0, 0.2);
+    z-index: 1100;
+    width: 270px;
+    max-width: 82vw;
   }
   
   .sidebar.open {
@@ -943,19 +996,27 @@ body {
   }
   
   .main-wrapper {
-    margin-left: 0;
+    margin-left: 0 !important;
+    min-width: 100vw;
   }
   
   .mobile-toggle {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 10px;
+    background-color: var(--bg-subtle);
   }
   
   .grid-4, .grid-3, .grid-2 {
     grid-template-columns: 1fr;
+    gap: 12px;
   }
   
   .top-bar {
-    padding: 0 12px;
+    padding: 0 14px;
     height: 58px;
   }
 
@@ -965,57 +1026,123 @@ body {
 
   .page-title {
     font-size: 15px;
+    font-weight: 800;
   }
   
   .content-body {
-    padding: 14px;
+    padding: 16px 14px;
+  }
+
+  /* Form & inputs: 16px to prevent iOS auto-zoom bug */
+  .form-input, 
+  .form-select, 
+  .form-textarea, 
+  .search-input {
+    font-size: 16px !important;
+    min-height: 42px;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .search-bar-wrapper {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  /* Buttons touch target */
+  .btn {
+    min-height: 40px;
+    font-size: 13px;
+  }
+
+  .btn-sm {
+    min-height: 34px;
+    font-size: 12px;
+  }
+
+  /* Table styling on mobile */
+  .table-responsive {
+    -webkit-overflow-scrolling: touch;
+    margin-bottom: 12px;
+  }
+
+  .data-table th, .data-table td {
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
+
+  /* Cards on mobile */
+  .card {
+    padding: 16px 14px;
+    border-radius: 16px;
+  }
+
+  .card-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
   }
 
   .bulletin-header {
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
   }
 
   .bulletin-title {
     text-align: left;
   }
 
+  .bulletin-container {
+    padding: 16px 12px !important;
+    border-radius: 16px;
+  }
+
   .student-meta-grid {
     grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 14px;
   }
 
   .login-portal-wrapper {
-    padding: 16px;
+    padding: 14px;
   }
 
   .login-portal-card {
-    padding: 24px 18px;
+    padding: 24px 16px;
     border-radius: 20px;
   }
 
+  .modal-overlay {
+    padding: 10px;
+    align-items: flex-end;
+  }
+
   .modal-card {
-    padding: 20px 16px;
-    margin: 12px;
-    border-radius: 20px;
+    padding: 18px 14px;
+    margin: 0;
+    max-width: 100%;
+    border-radius: 22px 22px 14px 14px;
+    max-height: 88vh;
   }
 }
 
 @media (max-width: 640px) {
-  .hide-mobile {
-    display: none !important;
+  .login-role-tabs {
+    margin-bottom: 20px;
   }
 
-  .login-role-tab span {
+  .login-role-tab {
+    padding: 8px 10px;
     font-size: 12px;
-  }
-
-  .btn {
-    padding: 9px 14px;
-    font-size: 12.5px;
   }
 
   .metric-card {
     padding: 16px;
+    border-radius: 16px;
   }
 
   .metric-value {
