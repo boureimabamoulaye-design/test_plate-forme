@@ -16,7 +16,6 @@ import {
   X
 } from 'lucide-react';
 import { Filiere } from '../types';
-import { exportElementToPDF } from '../utils/pdfExport';
 import { useToast } from '../context/ToastContext';
 
 interface StudentSpaceProps {
@@ -52,47 +51,6 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
   const [newPassword, setNewPassword] = useState('');
   const [passSuccess, setPassSuccess] = useState(false);
   const [passError, setPassError] = useState('');
-
-  // PDF Export State
-  const [exportingPdf, setExportingPdf] = useState(false);
-
-  const handleExportPDF = async (elementId: string, defaultFilename: string) => {
-    const element = document.getElementById(elementId);
-    if (!element) return;
-
-    // Send audit log
-    if (token) {
-      fetch('/api/audit/client-log', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          action: 'Export / Impression PDF',
-          details: `Génération et téléchargement du document '${defaultFilename}' (Espace Étudiant - jsPDF & html2canvas)`
-        })
-      }).catch(() => {});
-    }
-
-    setExportingPdf(true);
-    toast.info('Génération du document PDF en cours...', 'Téléchargement');
-    try {
-      await exportElementToPDF(element, {
-        filename: defaultFilename,
-        margin: 6,
-        quality: 0.98,
-        orientation: 'portrait'
-      });
-      toast.success('Votre document PDF a été généré avec succès !', 'Export Réussi');
-    } catch (err) {
-      console.error('Erreur lors de l\'exportation PDF avec jsPDF / html2canvas:', err);
-      toast.warning('Impression directe du document en cours...');
-      window.print();
-    } finally {
-      setExportingPdf(false);
-    }
-  };
 
   const fetchSemestres = async () => {
     try {
@@ -678,20 +636,6 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
 
           {/* Action Buttons */}
           <div className="hide-print" style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => {
-                const studentName = bulletinData?.student ? `${bulletinData.student.nom}_${bulletinData.student.prenom}` : 'Etudiant';
-                const matricule = bulletinData?.student?.matricule || '2025';
-                handleExportPDF('bulletin-pdf-card', `Bulletin_${studentName}_${matricule}.pdf`);
-              }}
-              disabled={exportingPdf}
-              className="btn btn-secondary btn-sm"
-              style={{ borderRadius: 20, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
-            >
-              <Download size={15} />
-              <span>{exportingPdf ? 'Génération du PDF...' : 'Exporter en PDF'}</span>
-            </button>
             <button type="button" onClick={() => window.print()} className="btn btn-primary btn-sm" style={{ borderRadius: 20, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
               <Printer size={15} /> Imprimer le Bulletin
             </button>
@@ -925,20 +869,6 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
 
           {/* Action Buttons */}
           <div className="hide-print" style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => {
-                const studentName = profileData?.student ? `${profileData.student.nom}_${profileData.student.prenom}` : 'Etudiant';
-                const matricule = profileData?.student?.matricule || '2025';
-                handleExportPDF('examen-pdf-card', `Resultats_Examens_${studentName}_${matricule}.pdf`);
-              }}
-              disabled={exportingPdf}
-              className="btn btn-secondary btn-sm"
-              style={{ borderRadius: 20, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
-            >
-              <Download size={15} />
-              <span>{exportingPdf ? 'Génération du PDF...' : 'Exporter en PDF'}</span>
-            </button>
             <button type="button" onClick={() => window.print()} className="btn btn-primary btn-sm" style={{ borderRadius: 20, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
               <Printer size={15} /> Imprimer les Résultats
             </button>
