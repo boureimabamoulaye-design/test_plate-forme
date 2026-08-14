@@ -116,29 +116,29 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
 
       <div className="login-portal-card">
         {/* Portal Branding */}
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
+        <div style={{ textAlign: 'center', marginBottom: 16 }}>
           <div
             style={{
-              width: 52,
-              height: 52,
+              width: 40,
+              height: 40,
               background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
               color: '#ffffff',
-              borderRadius: 18,
+              borderRadius: 12,
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              marginBottom: 14,
+              marginBottom: 8,
               fontWeight: 800,
-              fontSize: 22,
-              boxShadow: '0 8px 16px rgba(37, 99, 235, 0.25)',
+              fontSize: 18,
+              boxShadow: '0 6px 14px rgba(37, 99, 235, 0.25)',
             }}
           >
             U
           </div>
-          <h1 style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.5px' }}>
+          <h1 style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.4px', margin: 0 }}>
             UNIVERGESTION
           </h1>
-          <p style={{ fontSize: 13, color: '#64748b', marginTop: 4, fontWeight: 500 }}>
+          <p style={{ fontSize: 11.5, color: '#64748b', marginTop: 2, fontWeight: 500 }}>
             Portail Académique & Gestion Universitaire
           </p>
         </div>
@@ -150,7 +150,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
             className={`login-role-tab ${role === 'admin' ? 'active' : ''}`}
             onClick={() => setRole('admin')}
           >
-            <ShieldCheck size={16} />
+            <ShieldCheck size={14} />
             <span>Administration</span>
           </button>
           <button
@@ -158,7 +158,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
             className={`login-role-tab ${role === 'student' ? 'active' : ''}`}
             onClick={() => setRole('student')}
           >
-            <GraduationCap size={16} />
+            <GraduationCap size={14} />
             <span>Espace Étudiant</span>
           </button>
         </div>
@@ -169,42 +169,44 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
             {adminError && (
               <div
                 style={{
-                  padding: 12,
+                  padding: '8px 10px',
                   backgroundColor: '#fef2f2',
                   color: '#dc2626',
                   border: '1px solid #fca5a5',
-                  borderRadius: 12,
-                  marginBottom: 18,
-                  fontSize: 13,
+                  borderRadius: 10,
+                  marginBottom: 12,
+                  fontSize: 12,
                   fontWeight: 600,
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 8,
+                  gap: 6,
                 }}
               >
-                <AlertCircle size={16} />
+                <AlertCircle size={14} />
                 <span>{adminError}</span>
               </div>
             )}
 
-            <div className="form-group">
-              <label className="form-label">Email Administrateur *</label>
+            <div className="form-group" style={{ marginBottom: 8 }}>
+              <label className="form-label" style={{ fontSize: 11.5 }}>Email Administrateur *</label>
               <input
                 type="email"
                 required
                 className="form-input"
+                style={{ height: 36, fontSize: 12.5, padding: '6px 10px' }}
                 placeholder="admin@univ.com"
                 value={adminEmail}
                 onChange={(e) => setAdminEmail(e.target.value)}
               />
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Mot de Passe *</label>
+            <div className="form-group" style={{ marginBottom: 8 }}>
+              <label className="form-label" style={{ fontSize: 11.5 }}>Mot de Passe *</label>
               <input
                 type="password"
                 required
                 className="form-input"
+                style={{ height: 36, fontSize: 12.5, padding: '6px 10px' }}
                 placeholder="••••••••"
                 value={adminPassword}
                 onChange={(e) => setAdminPassword(e.target.value)}
@@ -215,10 +217,10 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
               type="submit"
               disabled={adminLoading}
               className="btn btn-primary btn-block"
-              style={{ marginTop: 22, paddingTop: 12, paddingBottom: 12 }}
+              style={{ marginTop: 14, height: 38, fontSize: 12.5 }}
             >
-              <LogIn size={18} />
-              <span>{adminLoading ? 'Connexion en cours...' : 'Se Connecter à L\'Administration'}</span>
+              <LogIn size={15} />
+              <span>{adminLoading ? 'Connexion...' : 'Se Connecter'}</span>
             </button>
           </form>
         )}
@@ -229,28 +231,29 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
             {studentError && (
               <div
                 style={{
-                  padding: 12,
+                  padding: '8px 10px',
                   backgroundColor: '#fef2f2',
                   color: '#dc2626',
                   border: '1px solid #fca5a5',
-                  borderRadius: 12,
-                  marginBottom: 18,
-                  fontSize: 13,
+                  borderRadius: 10,
+                  marginBottom: 12,
+                  fontSize: 12,
                   fontWeight: 600,
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 8,
+                  gap: 6,
                 }}
               >
-                <AlertCircle size={16} />
+                <AlertCircle size={14} />
                 <span>{studentError}</span>
               </div>
             )}
 
-            <div className="form-group">
-              <label className="form-label">Filière d'Étude *</label>
+            <div className="form-group" style={{ marginBottom: 8 }}>
+              <label className="form-label" style={{ fontSize: 11.5 }}>Filière d'Étude *</label>
               <select
                 className="form-select"
+                style={{ height: 36, fontSize: 12.5, padding: '6px 10px' }}
                 value={loginFiliereId}
                 onChange={(e) => setLoginFiliereId(e.target.value)}
               >
@@ -266,24 +269,26 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
               </select>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Matricule Étudiant *</label>
+            <div className="form-group" style={{ marginBottom: 8 }}>
+              <label className="form-label" style={{ fontSize: 11.5 }}>Matricule Étudiant *</label>
               <input
                 type="text"
                 required
                 className="form-input"
+                style={{ height: 36, fontSize: 12.5, padding: '6px 10px' }}
                 placeholder="Ex: ETU-2025-001"
                 value={loginMatricule}
                 onChange={(e) => setLoginMatricule(e.target.value)}
               />
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Mot de Passe *</label>
+            <div className="form-group" style={{ marginBottom: 8 }}>
+              <label className="form-label" style={{ fontSize: 11.5 }}>Mot de Passe *</label>
               <input
                 type="password"
                 required
                 className="form-input"
+                style={{ height: 36, fontSize: 12.5, padding: '6px 10px' }}
                 placeholder="••••••••"
                 value={studentPassword}
                 onChange={(e) => setStudentPassword(e.target.value)}
@@ -294,10 +299,10 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
               type="submit"
               disabled={studentLoading}
               className="btn btn-primary btn-block"
-              style={{ marginTop: 22, paddingTop: 12, paddingBottom: 12 }}
+              style={{ marginTop: 14, height: 38, fontSize: 12.5 }}
             >
-              <User size={18} />
-              <span>{studentLoading ? 'Connexion en cours...' : 'Accéder à Mon Espace Étudiant'}</span>
+              <User size={15} />
+              <span>{studentLoading ? 'Connexion...' : 'Accéder à Mon Espace'}</span>
             </button>
           </form>
         )}
