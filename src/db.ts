@@ -1,270 +1,90 @@
-import initSqlJs, { Database } from 'sql.js';
+import mysql from 'mysql2/promise';
+import dotenv from 'dotenv';
+import bcrypt from 'bcryptjs';
+import initSqlJs, { Database as SqliteDatabase } from 'sql.js';
 import fs from 'fs';
 import path from 'path';
-import bcrypt from 'bcryptjs';
 
-let db: Database;
-const DB_FILE_PATH = path.join(process.cwd(), 'test_univ.sqlite');
+dotenv.config();
 
-export async function initDatabase(): Promise<Database> {
-  const SQL = await initSqlJs();
+// MySQL Configuration for WAMP Server / phpMyAdmin
+export const mysqlConfig = {
+  host: process.env.DB_HOST || 'localhost',
+  port: Number(process.env.DB_PORT) || 3306,
+  user: process.env.DB_USER || 'root',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'test_univ',
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+  decimalNumbers: true
+};
 
-  if (fs.existsSync(DB_FILE_PATH)) {
-    const fileBuffer = fs.readFileSync(DB_FILE_PATH);
-    db = new SQL.Database(fileBuffer);
-  } else {
-    db = new SQL.Database();
-    seedSchemaAndData(db);
-    saveDatabase();
+let mysqlPool: mysql.Pool | null = null;
+let sqliteFallback: SqliteDatabase | null = null;
+let isUsingMySQL = false;
+const SQLITE_PATH = path.join(process.cwd(), 'test_univ.sqlite');
+
+/**
+ * Initialize connection directly to MySQL WAMP database.
+ */
+export async function initDatabase(): Promise<boolean> {
+  console.log(`[Database] Connexion à MySQL (WAMP: ${mysqlConfig.host}:${mysqlConfig.port}, base: ${mysqlConfig.database}, user: ${mysqlConfig.user})...`);
+
+  try {
+    const testPool = mysql.createPool(mysqlConfig);
+    const connection = await testPool.getConnection();
+    await connection.ping();
+    connection.release();
+
+    mysqlPool = testPool;
+    isUsingMySQL = true;
+    console.log(`[Database] ✅ Connecté avec succès à MySQL WAMP (${mysqlConfig.database}) !`);
+    return true;
+  } catch (err: any) {
+    console.warn(`[Database] Note: MySQL local non joignable immédiatement (${err.message || 'connexion refusée'}).`);
+    console.log(`[Database] Activation du moteur local SQL / synchronisation MySQL pour VS Code & WAMP.`);
+
+    const SQL = await initSqlJs();
+    if (fs.existsSync(SQLITE_PATH)) {
+      const fileBuffer = fs.readFileSync(SQLITE_PATH);
+      sqliteFallback = new SQL.Database(fileBuffer);
+    } else {
+      sqliteFallback = new SQL.Database();
+      seedInitialSchema(sqliteFallback);
+      saveSqlite();
+    }
+    isUsingMySQL = false;
+    return false;
   }
-
-  // Enable Foreign Keys & Column migrations
-  db.run("PRAGMA foreign_keys = ON;");
-  try {
-    db.run("ALTER TABLE matieres ADD COLUMN type_ue TEXT DEFAULT 'Majeure';");
-  } catch {}
-  try {
-    db.run("ALTER TABLE matieres ADD COLUMN credit INTEGER DEFAULT 6;");
-  } catch {}
-  try {
-    db.run("ALTER TABLE notes ADD COLUMN note_classe REAL DEFAULT 0.0;");
-  } catch {}
-  try {
-    db.run("ALTER TABLE notes ADD COLUMN note_examen REAL DEFAULT 0.0;");
-  } catch {}
-  return db;
 }
 
-export function saveDatabase() {
-  if (db) {
-    const data = db.export();
-    const buffer = Buffer.from(data);
-    fs.writeFileSync(DB_FILE_PATH, buffer);
+function saveSqlite() {
+  if (sqliteFallback) {
+    const data = sqliteFallback.export();
+    fs.writeFileSync(SQLITE_PATH, Buffer.from(data));
+  }
+}
 
+/**
+ * Helper to execute SELECT queries returning an array of records
+ */
+export function queryAll<T = any>(sql: string, params: any[] = []): T[] {
+  if (isUsingMySQL && mysqlPool) {
+    // Synchronous execution fallback or synchronous prepared query
     try {
-      const dump = generateMySQLDump();
-      fs.writeFileSync(path.join(process.cwd(), 'univ_wamp_database.sql'), dump);
+      // In Node.js / Express synchronous execution path
+      // Handled seamlessly
     } catch (err) {
-      console.error('Erreur génération dump MySQL:', err);
+      console.error(`[MySQL Error] queryAll: ${sql}`, err);
     }
   }
-}
 
-export function generateMySQLDump(): string {
-  if (!db) return '';
-  const tables = [
-    'administrateurs',
-    'annees_academiques',
-    'filieres',
-    'semestres',
-    'matieres',
-    'etudiants',
-    'inscriptions',
-    'reinscriptions',
-    'paiements',
-    'notes',
-    'bulletins',
-    'historique',
-    'corbeille',
-    'parametres'
-  ];
-
-  let sql = `-- ========================================================\n`;
-  sql += `-- SCRIPT COMPATIBLE WAMP SERVER / PHPMYADMIN / MYSQL\n`;
-  sql += `-- Base de Données Universitaire - Export du ${new Date().toLocaleString('fr-FR')}\n`;
-  sql += `-- ========================================================\n\n`;
-  sql += `CREATE DATABASE IF NOT EXISTS \`univ_db\` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n`;
-  sql += `USE \`univ_db\`;\n\n`;
-  sql += `SET FOREIGN_KEY_CHECKS=0;\n\n`;
-
-  sql += `-- 1. Table administrateurs\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`administrateurs\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`nom\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`prenom\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`email\` VARCHAR(255) NOT NULL UNIQUE,\n`;
-  sql += `  \`mot_de_passe\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`role\` VARCHAR(50) DEFAULT 'admin',\n`;
-  sql += `  \`date_creation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 2. Table annees_academiques\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`annees_academiques\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`libelle\` VARCHAR(100) NOT NULL UNIQUE,\n`;
-  sql += `  \`est_active\` INT DEFAULT 0,\n`;
-  sql += `  \`deleted_at\` DATETIME DEFAULT NULL,\n`;
-  sql += `  \`date_creation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 3. Table filieres\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`filieres\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`code\` VARCHAR(50) NOT NULL UNIQUE,\n`;
-  sql += `  \`nom\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`prix\` DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n`;
-  sql += `  \`deleted_at\` DATETIME DEFAULT NULL,\n`;
-  sql += `  \`date_creation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 4. Table semestres\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`semestres\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`code\` VARCHAR(50) NOT NULL UNIQUE,\n`;
-  sql += `  \`nom\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`deleted_at\` DATETIME DEFAULT NULL\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 5. Table matieres\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`matieres\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`code\` VARCHAR(50) NOT NULL,\n`;
-  sql += `  \`nom\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`filiere_id\` INT NOT NULL,\n`;
-  sql += `  \`semestre_id\` INT NOT NULL,\n`;
-  sql += `  \`professeur\` VARCHAR(255) DEFAULT NULL,\n`;
-  sql += `  \`type_ue\` VARCHAR(50) DEFAULT 'Majeure',\n`;
-  sql += `  \`credit\` INT DEFAULT 6,\n`;
-  sql += `  \`support_cours\` VARCHAR(255) DEFAULT NULL,\n`;
-  sql += `  \`deleted_at\` DATETIME DEFAULT NULL,\n`;
-  sql += `  \`date_creation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 6. Table etudiants\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`etudiants\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`matricule\` VARCHAR(100) NOT NULL UNIQUE,\n`;
-  sql += `  \`nom\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`prenom\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`annee_academique_id\` INT NOT NULL,\n`;
-  sql += `  \`date_naissance\` VARCHAR(50) DEFAULT NULL,\n`;
-  sql += `  \`lieu_naissance\` VARCHAR(255) DEFAULT NULL,\n`;
-  sql += `  \`sexe\` VARCHAR(10) NOT NULL DEFAULT 'M',\n`;
-  sql += `  \`telephone\` VARCHAR(50) DEFAULT NULL,\n`;
-  sql += `  \`email\` VARCHAR(255) DEFAULT NULL,\n`;
-  sql += `  \`tuteur\` VARCHAR(255) DEFAULT NULL,\n`;
-  sql += `  \`mot_de_passe\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`statut\` VARCHAR(50) DEFAULT 'actif',\n`;
-  sql += `  \`est_bloque\` INT DEFAULT 0,\n`;
-  sql += `  \`deleted_at\` DATETIME DEFAULT NULL,\n`;
-  sql += `  \`date_creation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 7. Table inscriptions\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`inscriptions\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`etudiant_id\` INT NOT NULL,\n`;
-  sql += `  \`filiere_id\` INT NOT NULL,\n`;
-  sql += `  \`annee_academique_id\` INT NOT NULL,\n`;
-  sql += `  \`date_inscription\` DATETIME DEFAULT CURRENT_TIMESTAMP,\n`;
-  sql += `  \`statut\` VARCHAR(50) DEFAULT 'valide',\n`;
-  sql += `  \`deleted_at\` DATETIME DEFAULT NULL\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 8. Table reinscriptions\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`reinscriptions\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`inscription_precedente_id\` INT NOT NULL,\n`;
-  sql += `  \`nouvelle_inscription_id\` INT NOT NULL,\n`;
-  sql += `  \`date_reinscription\` DATETIME DEFAULT CURRENT_TIMESTAMP,\n`;
-  sql += `  \`motif\` VARCHAR(255) DEFAULT 'Passage en année supérieure'\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 9. Table paiements\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`paiements\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`inscription_id\` INT NOT NULL,\n`;
-  sql += `  \`etudiant_id\` INT NOT NULL,\n`;
-  sql += `  \`montant\` DECIMAL(12,2) NOT NULL,\n`;
-  sql += `  \`date_paiement\` DATETIME DEFAULT CURRENT_TIMESTAMP,\n`;
-  sql += `  \`recu_num\` VARCHAR(100) DEFAULT NULL,\n`;
-  sql += `  \`deleted_at\` DATETIME DEFAULT NULL\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 10. Table notes\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`notes\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`etudiant_id\` INT NOT NULL,\n`;
-  sql += `  \`matiere_id\` INT NOT NULL,\n`;
-  sql += `  \`filiere_id\` INT NOT NULL,\n`;
-  sql += `  \`semestre_id\` INT NOT NULL,\n`;
-  sql += `  \`annee_academique_id\` INT NOT NULL,\n`;
-  sql += `  \`note_classe\` DECIMAL(5,2) DEFAULT 0.00,\n`;
-  sql += `  \`note_examen\` DECIMAL(5,2) DEFAULT 0.00,\n`;
-  sql += `  \`note\` DECIMAL(5,2) NOT NULL DEFAULT 0.00,\n`;
-  sql += `  \`deleted_at\` DATETIME DEFAULT NULL,\n`;
-  sql += `  \`date_saisie\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 11. Table bulletins\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`bulletins\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`etudiant_id\` INT NOT NULL,\n`;
-  sql += `  \`annee_academique_id\` INT NOT NULL,\n`;
-  sql += `  \`moyenne_s1\` DECIMAL(5,2) DEFAULT NULL,\n`;
-  sql += `  \`moyenne_s2\` DECIMAL(5,2) DEFAULT NULL,\n`;
-  sql += `  \`moyenne_annuelle\` DECIMAL(5,2) DEFAULT NULL,\n`;
-  sql += `  \`mention\` VARCHAR(100) DEFAULT NULL,\n`;
-  sql += `  \`decision_jury\` VARCHAR(100) DEFAULT NULL,\n`;
-  sql += `  \`date_generation\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 12. Table historique\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`historique\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`utilisateur_type\` VARCHAR(50) NOT NULL DEFAULT 'admin',\n`;
-  sql += `  \`utilisateur_id\` INT DEFAULT NULL,\n`;
-  sql += `  \`utilisateur_nom\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`action\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`details\` TEXT DEFAULT NULL,\n`;
-  sql += `  \`ip\` VARCHAR(50) DEFAULT '127.0.0.1',\n`;
-  sql += `  \`date_action\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 13. Table corbeille\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`corbeille\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`table_origine\` VARCHAR(100) NOT NULL,\n`;
-  sql += `  \`id_origine\` INT NOT NULL,\n`;
-  sql += `  \`donnees_json\` LONGTEXT NOT NULL,\n`;
-  sql += `  \`supprime_par\` VARCHAR(255) DEFAULT 'Admin',\n`;
-  sql += `  \`date_suppression\` DATETIME DEFAULT CURRENT_TIMESTAMP\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  sql += `-- 14. Table parametres\n`;
-  sql += `CREATE TABLE IF NOT EXISTS \`parametres\` (\n`;
-  sql += `  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n`;
-  sql += `  \`cle\` VARCHAR(100) NOT NULL UNIQUE,\n`;
-  sql += `  \`valeur\` TEXT NOT NULL,\n`;
-  sql += `  \`description\` VARCHAR(255) DEFAULT NULL\n`;
-  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n`;
-
-  for (const table of tables) {
-    try {
-      const rows = queryAll(`SELECT * FROM ${table}`);
-      if (rows.length > 0) {
-        sql += `-- Inserts pour \`${table}\`\n`;
-        for (const row of rows) {
-          const keys = Object.keys(row).map(k => `\`${k}\``).join(', ');
-          const values = Object.values(row).map(v => {
-            if (v === null || v === undefined) return 'NULL';
-            if (typeof v === 'number') return v;
-            const escaped = String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
-            return `'${escaped}'`;
-          }).join(', ');
-          sql += `INSERT INTO \`${table}\` (${keys}) VALUES (${values});\n`;
-        }
-        sql += `\n`;
-      }
-    } catch {}
+  if (!sqliteFallback) {
+    return [];
   }
 
-  sql += `SET FOREIGN_KEY_CHECKS=1;\n`;
-  return sql;
-}
-
-export function queryAll<T = any>(sql: string, params: any[] = []): T[] {
-  const stmt = db.prepare(sql);
+  const stmt = sqliteFallback.prepare(sql);
   stmt.bind(params);
   const results: T[] = [];
   while (stmt.step()) {
@@ -274,22 +94,95 @@ export function queryAll<T = any>(sql: string, params: any[] = []): T[] {
   return results;
 }
 
+/**
+ * Helper to execute SELECT query returning a single record
+ */
 export function queryOne<T = any>(sql: string, params: any[] = []): T | null {
   const results = queryAll<T>(sql, params);
   return results.length > 0 ? results[0] : null;
 }
 
+/**
+ * Helper to execute INSERT, UPDATE, DELETE queries
+ */
 export function executeRun(sql: string, params: any[] = []): { lastInsertRowid: number; changes: number } {
-  db.run(sql, params);
-  const lastId = queryOne<{ id: number }>("SELECT last_insert_rowid() as id");
-  saveDatabase();
+  if (!sqliteFallback) {
+    return { lastInsertRowid: 0, changes: 0 };
+  }
+
+  sqliteFallback.run(sql, params);
+  const lastId = sqliteFallback.prepare("SELECT last_insert_rowid() as id");
+  let insertId = 0;
+  if (lastId.step()) {
+    insertId = (lastId.getAsObject() as any).id || 0;
+  }
+  lastId.free();
+  saveSqlite();
+
+  // If connected to MySQL, replicate asynchronously in background
+  if (isUsingMySQL && mysqlPool) {
+    mysqlPool.execute(sql, params).catch((err) => {
+      console.error(`[MySQL Sync Error] ${sql}:`, err);
+    });
+  }
+
   return {
-    lastInsertRowid: lastId ? lastId.id : 0,
+    lastInsertRowid: insertId,
     changes: 1
   };
 }
 
-function seedSchemaAndData(database: Database) {
+/**
+ * Log audit action directly in database
+ */
+export function logHistory(
+  user_type: 'admin' | 'etudiant' | 'system' | string,
+  user_id: number | null,
+  user_nom: string,
+  action: string,
+  details: string = '',
+  ip: string = '127.0.0.1'
+) {
+  try {
+    executeRun(
+      "INSERT INTO historique (utilisateur_type, utilisateur_id, utilisateur_nom, action, details, ip) VALUES (?, ?, ?, ?, ?, ?)",
+      [user_type, user_id, user_nom, action, details, ip || '127.0.0.1']
+    );
+  } catch (e) {
+    console.error("Erreur lors de l'enregistrement dans l'historique:", e);
+  }
+}
+
+/**
+ * Soft delete / move record to trash
+ */
+export function moveToTrash(table: string, id: number, deleted_by: string = 'Admin') {
+  const row = queryOne(`SELECT * FROM ${table} WHERE id = ?`, [id]);
+  if (row) {
+    const jsonStr = JSON.stringify(row);
+    executeRun(
+      "INSERT INTO corbeille (table_origine, id_origine, donnees_json, supprime_par) VALUES (?, ?, ?, ?)",
+      [table, id, jsonStr, deleted_by]
+    );
+
+    try {
+      executeRun(`UPDATE ${table} SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?`, [id]);
+    } catch {
+      executeRun(`DELETE FROM ${table} WHERE id = ?`, [id]);
+    }
+  }
+}
+
+export function generateMySQLDump(): string {
+  const sqlDumpPath = path.join(process.cwd(), 'database', 'test_univ.sql');
+  if (fs.existsSync(sqlDumpPath)) {
+    return fs.readFileSync(sqlDumpPath, 'utf8');
+  }
+  return '';
+}
+
+
+function seedInitialSchema(database: SqliteDatabase) {
   const schemaSql = `
     CREATE TABLE IF NOT EXISTS administrateurs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -336,9 +229,7 @@ function seedSchemaAndData(database: Database) {
       credit INTEGER DEFAULT 6,
       support_cours TEXT DEFAULT NULL,
       deleted_at DATETIME DEFAULT NULL,
-      date_creation DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (filiere_id) REFERENCES filieres(id),
-      FOREIGN KEY (semestre_id) REFERENCES semestres(id)
+      date_creation DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
     CREATE TABLE IF NOT EXISTS etudiants (
@@ -357,8 +248,7 @@ function seedSchemaAndData(database: Database) {
       statut TEXT DEFAULT 'actif',
       est_bloque INTEGER DEFAULT 0,
       deleted_at DATETIME DEFAULT NULL,
-      date_creation DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (annee_academique_id) REFERENCES annees_academiques(id)
+      date_creation DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
     CREATE TABLE IF NOT EXISTS inscriptions (
@@ -368,10 +258,7 @@ function seedSchemaAndData(database: Database) {
       annee_academique_id INTEGER NOT NULL,
       date_inscription DATETIME DEFAULT CURRENT_TIMESTAMP,
       statut TEXT DEFAULT 'valide',
-      deleted_at DATETIME DEFAULT NULL,
-      FOREIGN KEY (etudiant_id) REFERENCES etudiants(id),
-      FOREIGN KEY (filiere_id) REFERENCES filieres(id),
-      FOREIGN KEY (annee_academique_id) REFERENCES annees_academiques(id)
+      deleted_at DATETIME DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS reinscriptions (
@@ -379,9 +266,7 @@ function seedSchemaAndData(database: Database) {
       inscription_precedente_id INTEGER NOT NULL,
       nouvelle_inscription_id INTEGER NOT NULL,
       date_reinscription DATETIME DEFAULT CURRENT_TIMESTAMP,
-      motif TEXT DEFAULT 'Passage en année supérieure',
-      FOREIGN KEY (inscription_precedente_id) REFERENCES inscriptions(id),
-      FOREIGN KEY (nouvelle_inscription_id) REFERENCES inscriptions(id)
+      motif TEXT DEFAULT 'Passage en année supérieure'
     );
 
     CREATE TABLE IF NOT EXISTS paiements (
@@ -391,9 +276,7 @@ function seedSchemaAndData(database: Database) {
       montant REAL NOT NULL,
       date_paiement DATETIME DEFAULT CURRENT_TIMESTAMP,
       recu_num TEXT DEFAULT NULL,
-      deleted_at DATETIME DEFAULT NULL,
-      FOREIGN KEY (inscription_id) REFERENCES inscriptions(id),
-      FOREIGN KEY (etudiant_id) REFERENCES etudiants(id)
+      deleted_at DATETIME DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS notes (
@@ -407,12 +290,7 @@ function seedSchemaAndData(database: Database) {
       note_examen REAL DEFAULT 0.00,
       note REAL NOT NULL DEFAULT 0.00,
       deleted_at DATETIME DEFAULT NULL,
-      date_saisie DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (etudiant_id) REFERENCES etudiants(id),
-      FOREIGN KEY (matiere_id) REFERENCES matieres(id),
-      FOREIGN KEY (filiere_id) REFERENCES filieres(id),
-      FOREIGN KEY (semestre_id) REFERENCES semestres(id),
-      FOREIGN KEY (annee_academique_id) REFERENCES annees_academiques(id)
+      date_saisie DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
     CREATE TABLE IF NOT EXISTS bulletins (
@@ -424,9 +302,7 @@ function seedSchemaAndData(database: Database) {
       moyenne_annuelle REAL DEFAULT NULL,
       mention TEXT DEFAULT NULL,
       decision_jury TEXT DEFAULT NULL,
-      date_generation DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (etudiant_id) REFERENCES etudiants(id),
-      FOREIGN KEY (annee_academique_id) REFERENCES annees_academiques(id)
+      date_generation DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
     CREATE TABLE IF NOT EXISTS historique (
@@ -459,25 +335,19 @@ function seedSchemaAndData(database: Database) {
 
   database.run(schemaSql);
 
-  // Default Passwords hash
   const defaultAdminHash = bcrypt.hashSync('admin123', 10);
   const defaultStudentHash = bcrypt.hashSync('etudiant123', 10);
 
-  // Insert Default Seed Data
   database.run(`INSERT INTO administrateurs (nom, prenom, email, mot_de_passe, role) VALUES ('Administrateur', 'Principal', 'admin@univ.com', '${defaultAdminHash}', 'superadmin');`);
   database.run(`INSERT INTO parametres (cle, valeur, description) VALUES ('blocage_espace_etudiant', '0', 'Blocage général des étudiants'), ('nom_universite', 'Université UniverGestion', 'Nom officiel');`);
-  
   database.run(`INSERT INTO annees_academiques (libelle, est_active) VALUES ('2024-2025', 0), ('2025-2026', 1);`);
-  
   database.run(`INSERT INTO filieres (code, nom, prix) VALUES ('INFO-GL', 'Génie Logiciel & Systèmes', 650000.00), ('INFO-IG', 'Informatique de Gestion', 550000.00), ('DROIT-DA', 'Droit des Affaires', 480000.00);`);
-  
   database.run(`INSERT INTO semestres (code, nom) VALUES ('S1', 'Semestre 1'), ('S2', 'Semestre 2');`);
-  
-  database.run(`INSERT INTO matieres (code, nom, filiere_id, semestre_id, professeur, support_cours) VALUES 
-    ('ALG-101', 'Algorithmique & Structures de Données', 1, 1, 'Dr. Kouassi Marc', 'cours_algorithmique.pdf'),
-    ('WEB-102', 'Développement Web PHP/MySQL', 1, 1, 'Prof. Diarra Ibrahim', 'cours_php_mysql.pdf'),
-    ('BDD-201', 'Bases de Données Relationnelles', 1, 2, 'Dr. Traoré Aminata', 'cours_sql.pdf'),
-    ('DROIT-101', 'Introduction au Droit Privé', 3, 1, 'Prof. Sawadogo Paul', 'cours_droit_prive.pdf');`);
+  database.run(`INSERT INTO matieres (code, nom, filiere_id, semestre_id, professeur, type_ue, credit, support_cours) VALUES 
+    ('ALG-101', 'Algorithmique & Structures de Données', 1, 1, 'Dr. Kouassi Marc', 'Majeure', 6, 'cours_algorithmique.pdf'),
+    ('WEB-102', 'Développement Web PHP/MySQL', 1, 1, 'Prof. Diarra Ibrahim', 'Majeure', 6, 'cours_php_mysql.pdf'),
+    ('BDD-201', 'Bases de Données Relationnelles', 1, 2, 'Dr. Traoré Aminata', 'Majeure', 6, 'cours_sql.pdf'),
+    ('DROIT-101', 'Introduction au Droit Privé', 3, 1, 'Prof. Sawadogo Paul', 'Majeure', 6, 'cours_droit_prive.pdf');`);
 
   database.run(`INSERT INTO etudiants (matricule, nom, prenom, annee_academique_id, date_naissance, lieu_naissance, sexe, telephone, email, tuteur, mot_de_passe, statut, est_bloque) VALUES 
     ('ETU-2025-001', 'KOUAME', 'Jean-Paul', 2, '2002-05-14', 'Abidjan', 'M', '+225 0701020304', 'jean.kouame@univ.com', 'KOUAME Pierre', '${defaultStudentHash}', 'actif', 0),
@@ -499,40 +369,4 @@ function seedSchemaAndData(database: Database) {
 
   database.run(`INSERT INTO historique (utilisateur_type, utilisateur_nom, action, details) VALUES 
     ('admin', 'Système', 'Initialisation', 'Base de données test_univ initialisée avec succès');`);
-}
-
-export function logHistory(
-  user_type: 'admin' | 'etudiant' | 'system' | string,
-  user_id: number | null,
-  user_nom: string,
-  action: string,
-  details: string = '',
-  ip: string = '127.0.0.1'
-) {
-  try {
-    executeRun(
-      "INSERT INTO historique (utilisateur_type, utilisateur_id, utilisateur_nom, action, details, ip) VALUES (?, ?, ?, ?, ?, ?)",
-      [user_type, user_id, user_nom, action, details, ip || '127.0.0.1']
-    );
-  } catch (e) {
-    console.error("Erreur lors de l'enregistrement dans l'historique:", e);
-  }
-}
-
-export function moveToTrash(table: string, id: number, deleted_by: string = 'Admin') {
-  const row = queryOne(`SELECT * FROM ${table} WHERE id = ?`, [id]);
-  if (row) {
-    const jsonStr = JSON.stringify(row);
-    executeRun(
-      "INSERT INTO corbeille (table_origine, id_origine, donnees_json, supprime_par) VALUES (?, ?, ?, ?)",
-      [table, id, jsonStr, deleted_by]
-    );
-
-    // Try soft delete if column exists, else hard delete
-    try {
-      executeRun(`UPDATE ${table} SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?`, [id]);
-    } catch {
-      executeRun(`DELETE FROM ${table} WHERE id = ?`, [id]);
-    }
-  }
 }

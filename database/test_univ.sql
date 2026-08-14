@@ -1,10 +1,12 @@
 -- ========================================================
--- BASE DE DONNÉES : test_univ
--- PLATFORME UNIVERGESTION - GESTION UNIVERSITAIRE
+-- BASE DE DONNÉES MYSQL POUR WAMP SERVER / PHPMYADMIN
+-- Nom de la base : test_univ
 -- ========================================================
 
 CREATE DATABASE IF NOT EXISTS `test_univ` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `test_univ`;
+
+SET FOREIGN_KEY_CHECKS=0;
 
 -- 1. Table Administrateurs
 CREATE TABLE IF NOT EXISTS `administrateurs` (
@@ -52,6 +54,8 @@ CREATE TABLE IF NOT EXISTS `matieres` (
   `filiere_id` INT NOT NULL,
   `semestre_id` INT NOT NULL,
   `professeur` VARCHAR(150) DEFAULT NULL,
+  `type_ue` VARCHAR(50) DEFAULT 'Majeure',
+  `credit` INT DEFAULT 6,
   `support_cours` VARCHAR(255) DEFAULT NULL,
   `deleted_at` DATETIME DEFAULT NULL,
   `date_creation` DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -127,7 +131,9 @@ CREATE TABLE IF NOT EXISTS `notes` (
   `filiere_id` INT NOT NULL,
   `semestre_id` INT NOT NULL,
   `annee_academique_id` INT NOT NULL,
-  `note` DECIMAL(4,2) NOT NULL DEFAULT 0.00,
+  `note_classe` DECIMAL(5,2) DEFAULT 0.00,
+  `note_examen` DECIMAL(5,2) DEFAULT 0.00,
+  `note` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
   `deleted_at` DATETIME DEFAULT NULL,
   `date_saisie` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY `uk_etudiant_matiere_annee` (`etudiant_id`, `matiere_id`, `annee_academique_id`),
@@ -143,9 +149,9 @@ CREATE TABLE IF NOT EXISTS `bulletins` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `etudiant_id` INT NOT NULL,
   `annee_academique_id` INT NOT NULL,
-  `moyenne_s1` DECIMAL(4,2) DEFAULT NULL,
-  `moyenne_s2` DECIMAL(4,2) DEFAULT NULL,
-  `moyenne_annuelle` DECIMAL(4,2) DEFAULT NULL,
+  `moyenne_s1` DECIMAL(5,2) DEFAULT NULL,
+  `moyenne_s2` DECIMAL(5,2) DEFAULT NULL,
+  `moyenne_annuelle` DECIMAL(5,2) DEFAULT NULL,
   `mention` VARCHAR(50) DEFAULT NULL,
   `decision_jury` VARCHAR(100) DEFAULT NULL,
   `date_generation` DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -157,7 +163,7 @@ CREATE TABLE IF NOT EXISTS `bulletins` (
 -- 12. Table Historique (Journal des actions)
 CREATE TABLE IF NOT EXISTS `historique` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
-  `utilisateur_type` ENUM('admin', 'etudiant') NOT NULL DEFAULT 'admin',
+  `utilisateur_type` ENUM('admin', 'etudiant', 'system') NOT NULL DEFAULT 'admin',
   `utilisateur_id` INT DEFAULT NULL,
   `utilisateur_nom` VARCHAR(150) NOT NULL,
   `action` VARCHAR(100) NOT NULL,
@@ -188,60 +194,72 @@ CREATE TABLE IF NOT EXISTS `parametres` (
 -- DONNÉES INITIALES (SEED DATA)
 -- ========================================================
 
--- Insertion de l'administrateur par défaut (mot de passe: admin123)
-INSERT INTO `administrateurs` (`nom`, `prenom`, `email`, `mot_de_passe`, `role`) VALUES
-('Administrateur', 'Principal', 'admin@univ.com', '$2y$10$e8T3.X81993Ld1pU14XwS.10yQ2v5Z3d9k02kX13/q3J.x2v0m9s.', 'superadmin');
+-- Administrateur par défaut (mot de passe: admin123)
+INSERT INTO `administrateurs` (`id`, `nom`, `prenom`, `email`, `mot_de_passe`, `role`) VALUES
+(1, 'Administrateur', 'Principal', 'admin@univ.com', '$2y$10$e8T3.X81993Ld1pU14XwS.10yQ2v5Z3d9k02kX13/q3J.x2v0m9s.', 'superadmin')
+ON DUPLICATE KEY UPDATE `email`=`email`;
 
--- Insertion Paramètres Globaux
+-- Paramètres Globaux
 INSERT INTO `parametres` (`cle`, `valeur`, `description`) VALUES
 ('blocage_espace_etudiant', '0', '1 pour bloquer tout accès à l\'espace étudiant, 0 pour autoriser'),
-('nom_universite', 'Université UniverGestion', 'Nom officiel de l\'établissement');
+('nom_universite', 'Université UniverGestion', 'Nom officiel de l\'établissement')
+ON DUPLICATE KEY UPDATE `valeur`=VALUES(`valeur`);
 
--- Insertion Années Académiques
-INSERT INTO `annees_academiques` (`libelle`, `est_active`) VALUES
-('2024-2025', 0),
-('2025-2026', 1);
+-- Années Académiques
+INSERT INTO `annees_academiques` (`id`, `libelle`, `est_active`) VALUES
+(1, '2024-2025', 0),
+(2, '2025-2026', 1)
+ON DUPLICATE KEY UPDATE `libelle`=`libelle`;
 
--- Insertion Filières
-INSERT INTO `filieres` (`code`, `nom`, `prix`) VALUES
-('INFO-GL', 'Génie Logiciel & Systèmes', 650000.00),
-('INFO-IG', 'Informatique de Gestion', 550000.00),
-('DROIT-DA', 'Droit des Affaires', 480000.00);
+-- Filières
+INSERT INTO `filieres` (`id`, `code`, `nom`, `prix`) VALUES
+(1, 'INFO-GL', 'Génie Logiciel & Systèmes', 650000.00),
+(2, 'INFO-IG', 'Informatique de Gestion', 550000.00),
+(3, 'DROIT-DA', 'Droit des Affaires', 480000.00)
+ON DUPLICATE KEY UPDATE `code`=`code`;
 
--- Insertion Semestres
-INSERT INTO `semestres` (`code`, `nom`) VALUES
-('S1', 'Semestre 1'),
-('S2', 'Semestre 2');
+-- Semestres
+INSERT INTO `semestres` (`id`, `code`, `nom`) VALUES
+(1, 'S1', 'Semestre 1'),
+(2, 'S2', 'Semestre 2')
+ON DUPLICATE KEY UPDATE `code`=`code`;
 
--- Insertion Matières
-INSERT INTO `matieres` (`code`, `nom`, `filiere_id`, `semestre_id`, `professeur`, `support_cours`) VALUES
-('ALG-101', 'Algorithmique & Structures de Données', 1, 1, 'Dr. Kouassi Marc', 'cours_algorithmique.pdf'),
-('WEB-102', 'Développement Web PHP/MySQL', 1, 1, 'Prof. Diarra Ibrahim', 'cours_php_mysql.pdf'),
-('BDD-201', 'Bases de Données Relationnelles', 1, 2, 'Dr. Traoré Aminata', 'cours_sql.pdf'),
-('DROIT-101', 'Introduction au Droit Privé', 3, 1, 'Prof. Sawadogo Paul', 'cours_droit_prive.pdf');
+-- Matières
+INSERT INTO `matieres` (`id`, `code`, `nom`, `filiere_id`, `semestre_id`, `professeur`, `type_ue`, `credit`, `support_cours`) VALUES
+(1, 'ALG-101', 'Algorithmique & Structures de Données', 1, 1, 'Dr. Kouassi Marc', 'Majeure', 6, 'cours_algorithmique.pdf'),
+(2, 'WEB-102', 'Développement Web PHP/MySQL', 1, 1, 'Prof. Diarra Ibrahim', 'Majeure', 6, 'cours_php_mysql.pdf'),
+(3, 'BDD-201', 'Bases de Données Relationnelles', 1, 2, 'Dr. Traoré Aminata', 'Majeure', 6, 'cours_sql.pdf'),
+(4, 'DROIT-101', 'Introduction au Droit Privé', 3, 1, 'Prof. Sawadogo Paul', 'Majeure', 6, 'cours_droit_prive.pdf')
+ON DUPLICATE KEY UPDATE `code`=`code`;
 
--- Insertion Étudiants exemples (Mot de passe: etudiant123)
-INSERT INTO `etudiants` (`matricule`, `nom`, `prenom`, `annee_academique_id`, `date_naissance`, `lieu_naissance`, `sexe`, `telephone`, `email`, `tuteur`, `mot_de_passe`, `statut`, `est_bloque`) VALUES
-('ETU-2025-001', 'KOUAME', 'Jean-Paul', 2, '2002-05-14', 'Abidjan', 'M', '+225 0701020304', 'jean.kouame@univ.com', 'KOUAME Pierre', '$2y$10$e8T3.X81993Ld1pU14XwS.10yQ2v5Z3d9k02kX13/q3J.x2v0m9s.', 'actif', 0),
-('ETU-2025-002', 'DIABATE', 'Fatoumata', 2, '2003-09-22', 'Bamako', 'F', '+223 76001122', 'fatoumata.diabate@univ.com', 'DIABATE Ousmane', '$2y$10$e8T3.X81993Ld1pU14XwS.10yQ2v5Z3d9k02kX13/q3J.x2v0m9s.', 'actif', 0);
+-- Étudiants (mot de passe: etudiant123)
+INSERT INTO `etudiants` (`id`, `matricule`, `nom`, `prenom`, `annee_academique_id`, `date_naissance`, `lieu_naissance`, `sexe`, `telephone`, `email`, `tuteur`, `mot_de_passe`, `statut`, `est_bloque`) VALUES
+(1, 'ETU-2025-001', 'KOUAME', 'Jean-Paul', 2, '2002-05-14', 'Abidjan', 'M', '+225 0701020304', 'jean.kouame@univ.com', 'KOUAME Pierre', '$2y$10$e8T3.X81993Ld1pU14XwS.10yQ2v5Z3d9k02kX13/q3J.x2v0m9s.', 'actif', 0),
+(2, 'ETU-2025-002', 'DIABATE', 'Fatoumata', 2, '2003-09-22', 'Bamako', 'F', '+223 76001122', 'fatoumata.diabate@univ.com', 'DIABATE Ousmane', '$2y$10$e8T3.X81993Ld1pU14XwS.10yQ2v5Z3d9k02kX13/q3J.x2v0m9s.', 'actif', 0)
+ON DUPLICATE KEY UPDATE `matricule`=`matricule`;
 
--- Inscriptions Initiales
-INSERT INTO `inscriptions` (`etudiant_id`, `filiere_id`, `annee_academique_id`, `statut`) VALUES
-(1, 1, 2, 'valide'),
-(2, 2, 2, 'valide');
+-- Inscriptions
+INSERT INTO `inscriptions` (`id`, `etudiant_id`, `filiere_id`, `annee_academique_id`, `statut`) VALUES
+(1, 1, 1, 2, 'valide'),
+(2, 2, 2, 2, 'valide')
+ON DUPLICATE KEY UPDATE `statut`=`statut`;
 
--- Paiements Initiaux
-INSERT INTO `paiements` (`inscription_id`, `etudiant_id`, `montant`, `recu_num`) VALUES
-(1, 1, 350000.00, 'REC-2025-001'),
-(1, 1, 150000.00, 'REC-2025-002'),
-(2, 2, 300000.00, 'REC-2025-003');
+-- Paiements
+INSERT INTO `paiements` (`id`, `inscription_id`, `etudiant_id`, `montant`, `recu_num`) VALUES
+(1, 1, 1, 350000.00, 'REC-2025-001'),
+(2, 1, 1, 150000.00, 'REC-2025-002'),
+(3, 2, 2, 300000.00, 'REC-2025-003')
+ON DUPLICATE KEY UPDATE `recu_num`=`recu_num`;
 
--- Notes Initiales
-INSERT INTO `notes` (`etudiant_id`, `matiere_id`, `filiere_id`, `semestre_id`, `annee_academique_id`, `note`) VALUES
-(1, 1, 1, 1, 2, 14.50),
-(1, 2, 1, 1, 2, 16.00),
-(1, 3, 1, 2, 2, 15.00);
+-- Notes
+INSERT INTO `notes` (`id`, `etudiant_id`, `matiere_id`, `filiere_id`, `semestre_id`, `annee_academique_id`, `note_classe`, `note_examen`, `note`) VALUES
+(1, 1, 1, 1, 1, 2, 14.00, 15.00, 14.60),
+(2, 1, 2, 1, 1, 2, 16.00, 16.00, 16.00),
+(3, 1, 3, 1, 2, 2, 15.00, 15.00, 15.00)
+ON DUPLICATE KEY UPDATE `note`=`note`;
 
--- Log initial
+-- Historique initial
 INSERT INTO `historique` (`utilisateur_type`, `utilisateur_nom`, `action`, `details`) VALUES
-('admin', 'Système', 'Initialisation', 'Base de données test_univ créée et initialisée avec succès.');
+('admin', 'Système', 'Initialisation', 'Base de données MySQL test_univ configurée et synchronisée avec WAMP');
+
+SET FOREIGN_KEY_CHECKS=1;
