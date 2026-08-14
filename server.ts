@@ -1187,10 +1187,10 @@ async function startServer() {
     `, [user.id, ins.filiere_id, ins.annee_academique_id]);
 
     const notes = notesRaw.map((n: any) => {
-      const nc = n.note_classe !== null && n.note_classe !== undefined ? n.note_classe : n.note;
-      const ne = n.note_examen !== null && n.note_examen !== undefined ? n.note_examen : n.note;
-      const mg = Number(((nc * 0.4) + (ne * 0.6)).toFixed(2));
-      const finalNote = n.note > 0 ? n.note : mg;
+      const nc = n.note_classe !== null && n.note_classe !== undefined ? Number(n.note_classe) : Number(n.note || 0);
+      const ne = n.note_examen !== null && n.note_examen !== undefined ? Number(n.note_examen) : Number(n.note || 0);
+      const mg = Number(((nc * 0.40) + (ne * 0.60)).toFixed(2));
+      const finalNote = (n.note_classe !== null && n.note_examen !== null) ? mg : Number(n.note || mg);
       
       let mention = 'Ajourné';
       if (finalNote >= 16) mention = 'Très Bien';

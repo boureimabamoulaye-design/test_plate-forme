@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2, FileText, Upload, X } from 'lucide-react';
 import { Matiere, Filiere, Semestre } from '../types';
 import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
+import { useToast } from '../context/ToastContext';
 
 export const MatieresView: React.FC = () => {
+  const { toast } = useToast();
   const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [matieres, setMatieres] = useState<Matiere[]>([]);
   const [filieres, setFilieres] = useState<Filiere[]>([]);
@@ -82,12 +84,21 @@ export const MatieresView: React.FC = () => {
       const json = await res.json();
       if (json.success) {
         setShowModal(false);
+        toast.success(
+          editingItem
+            ? `La matière "${formData.nom}" a été modifiée avec succès.`
+            : `La matière "${formData.nom}" (${formData.code}) a été créée avec succès !`,
+          editingItem ? 'Matière Modifiée' : 'Matière Créée'
+        );
         setEditingItem(null);
         setFileSupport(null);
         fetchMatieres();
+      } else {
+        toast.error(json.error || 'Erreur lors de l\'enregistrement');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau lors de l\'enregistrement.');
     }
   };
 
@@ -97,8 +108,14 @@ export const MatieresView: React.FC = () => {
       message: `Voulez-vous vraiment supprimer la matière "${matiere.nom}" (${matiere.code}) ? Elle sera transférée dans la corbeille.`,
       confirmText: 'Mettre en corbeille',
       onConfirm: async () => {
-        await fetch(`/api/admin/matieres/${matiere.id}`, { method: 'DELETE' });
-        fetchMatieres();
+        const res = await fetch(`/api/admin/matieres/${matiere.id}`, { method: 'DELETE' });
+        const json = await res.json();
+        if (json.success) {
+          toast.success(`La matière "${matiere.nom}" a été déplacée vers la corbeille.`);
+          fetchMatieres();
+        } else {
+          toast.error(json.error || 'Erreur lors de la suppression.');
+        }
       }
     });
   };

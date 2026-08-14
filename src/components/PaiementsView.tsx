@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Plus, History, Edit, Trash2, Search, X } from 'lucide-react';
 import { InscriptionPaiement } from '../types';
 import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
+import { useToast } from '../context/ToastContext';
 
 export const PaiementsView: React.FC = () => {
+  const { toast } = useToast();
   const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [inscriptions, setInscriptions] = useState<InscriptionPaiement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,14 +64,17 @@ export const PaiementsView: React.FC = () => {
       const json = await res.json();
       if (json.success) {
         setShowAddModal(false);
+        setShowGlobalAddModal(false);
+        toast.success(`Le versement de ${paymentAmount.toLocaleString()} FCFA (Reçu ${recuNum}) a été enregistré avec succès !`, 'Paiement Enregistré');
         setPaymentAmount(0);
         setRecuNum('');
         await fetchPaiements();
       } else {
-        alert(json.error || 'Erreur lors de l\'enregistrement du paiement.');
+        toast.error(json.error || 'Erreur lors de l\'enregistrement du paiement.');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau.');
     }
   };
 
@@ -89,13 +94,15 @@ export const PaiementsView: React.FC = () => {
       const json = await res.json();
       if (json.success) {
         setShowEditModal(false);
+        toast.success(`Le versement a été mis à jour (${editingPayment.montant.toLocaleString()} FCFA).`, 'Paiement Modifié');
         setEditingPayment(null);
         await fetchPaiements(selectedIns?.inscription_id);
       } else {
-        alert(json.error || 'Erreur lors de la modification.');
+        toast.error(json.error || 'Erreur lors de la modification.');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau.');
     }
   };
 
@@ -110,9 +117,10 @@ export const PaiementsView: React.FC = () => {
         });
         const json = await res.json();
         if (json.success) {
+          toast.success(`Le versement de ${montant.toLocaleString()} FCFA a été annulé.`);
           await fetchPaiements(selectedIns?.inscription_id);
         } else {
-          alert(json.error || 'Erreur lors de la suppression.');
+          toast.error(json.error || 'Erreur lors de la suppression.');
         }
       }
     });

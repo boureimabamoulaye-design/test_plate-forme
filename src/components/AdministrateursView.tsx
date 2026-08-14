@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { AdminUser } from '../types';
 import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
+import { useToast } from '../context/ToastContext';
 
 export const AdministrateursView: React.FC = () => {
+  const { toast } = useToast();
   const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,13 +40,15 @@ export const AdministrateursView: React.FC = () => {
       const json = await res.json();
       if (json.success) {
         setShowModal(false);
+        toast.success(`Le compte administrateur pour ${formData.nom} ${formData.prenom} a été créé avec succès !`, 'Admin Créé');
         setFormData({ nom: '', prenom: '', email: '', password: '' });
         fetchAdmins();
       } else {
-        alert(json.error || 'Erreur lors de la création');
+        toast.error(json.error || 'Erreur lors de la création');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau.');
     }
   };
 
@@ -57,9 +61,10 @@ export const AdministrateursView: React.FC = () => {
         const res = await fetch(`/api/admin/administrateurs/${admin.id}`, { method: 'DELETE' });
         const json = await res.json();
         if (json.success) {
+          toast.success(`L'administrateur ${admin.nom} ${admin.prenom} a été retiré.`);
           fetchAdmins();
         } else {
-          alert(json.error || 'Impossible de supprimer.');
+          toast.error(json.error || 'Impossible de supprimer.');
         }
       }
     });

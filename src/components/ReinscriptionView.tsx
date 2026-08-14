@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { UserPlus, Users, ArrowRight } from 'lucide-react';
 import { AnneeAcademique, Filiere } from '../types';
+import { useToast } from '../context/ToastContext';
 
 export const ReinscriptionView: React.FC = () => {
+  const { toast } = useToast();
   const [type, setType] = useState<'individuel' | 'groupe'>('individuel');
 
   const [annees, setAnnees] = useState<AnneeAcademique[]>([]);
@@ -60,16 +62,21 @@ export const ReinscriptionView: React.FC = () => {
 
       const json = await res.json();
       if (json.success) {
+        const successText = `Réinscription réussie pour ${json.count} étudiant(s). Nouvelle inscription et suivi financier initialisés.`;
         setMessage({
           type: 'success',
-          text: `Réinscription réussie pour ${json.count} étudiant(s). Une nouvelle inscription active et un nouveau suivi financier ont été créés.`
+          text: successText
         });
+        toast.success(successText, 'Réinscription Validée');
       } else {
-        setMessage({ type: 'error', text: json.error || 'Échec de la réinscription.' });
+        const errText = json.error || 'Échec de la réinscription.';
+        setMessage({ type: 'error', text: errText });
+        toast.error(errText);
       }
     } catch (err) {
       console.error(err);
       setMessage({ type: 'error', text: 'Erreur serveur.' });
+      toast.error('Erreur réseau lors de la réinscription.');
     }
   };
 

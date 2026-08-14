@@ -1187,4 +1187,33 @@ body {
   }
 }
 
+/* Floating Toast Notifications */
+@keyframes toastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateX(40px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes toastProgress {
+  0% {
+    width: 100%;
+  }
+  100% {
+    width: 0%;
+  }
+}
+
+.toast-container {
+  pointer-events: none;
+}
+
+.toast-item {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 

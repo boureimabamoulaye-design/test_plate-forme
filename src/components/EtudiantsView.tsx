@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Search, Plus, Eye, Edit2, Trash2, Lock, Unlock, X } from 'lucide-react';
+import { Search, Plus, Eye, Edit2, Trash2, Lock, Unlock, X, Download } from 'lucide-react';
 import { Etudiant, AnneeAcademique, Filiere } from '../types';
 import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
+import { useToast } from '../context/ToastContext';
 
 export const EtudiantsView: React.FC = () => {
+  const { toast } = useToast();
   const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [etudiants, setEtudiants] = useState<Etudiant[]>([]);
   const [annees, setAnnees] = useState<AnneeAcademique[]>([]);
@@ -85,6 +87,7 @@ export const EtudiantsView: React.FC = () => {
       if (json.success) {
         setShowAddModal(false);
         fetchEtudiants(searchQuery);
+        toast.success(`L'étudiant ${formData.nom} ${formData.prenom} a été créé avec succès !`, 'Étudiant Ajouté');
         setFormData({
           nom: '',
           prenom: '',
@@ -99,10 +102,11 @@ export const EtudiantsView: React.FC = () => {
           mot_de_passe: 'etudiant123'
         });
       } else {
-        alert(json.error || 'Erreur lors de la création');
+        toast.error(json.error || 'Erreur lors de la création de l\'étudiant');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur de connexion au serveur.');
     }
   };
 
@@ -118,10 +122,14 @@ export const EtudiantsView: React.FC = () => {
       const json = await res.json();
       if (json.success) {
         setShowEditModal(false);
+        toast.success(`Le profil de ${formData.nom} ${formData.prenom} a été mis à jour avec succès !`, 'Profil Mis à Jour');
         fetchEtudiants(searchQuery);
+      } else {
+        toast.error(json.error || 'Erreur lors de la mise à jour');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur de connexion au serveur.');
     }
   };
 
@@ -131,8 +139,14 @@ export const EtudiantsView: React.FC = () => {
       message: `Voulez-vous vraiment supprimer l'étudiant ${student.nom} ${student.prenom} (${student.matricule}) ? Il sera placé dans la corbeille de recyclage.`,
       confirmText: 'Mettre en corbeille',
       onConfirm: async () => {
-        await fetch(`/api/admin/etudiants/${student.id}`, { method: 'DELETE' });
-        fetchEtudiants(searchQuery);
+        const res = await fetch(`/api/admin/etudiants/${student.id}`, { method: 'DELETE' });
+        const json = await res.json();
+        if (json.success) {
+          toast.success(`L'étudiant ${student.nom} ${student.prenom} a été déplacé vers la corbeille.`);
+          fetchEtudiants(searchQuery);
+        } else {
+          toast.error(json.error || 'Erreur lors de la suppression.');
+        }
       }
     });
   };
@@ -142,10 +156,14 @@ export const EtudiantsView: React.FC = () => {
       const res = await fetch(`/api/admin/etudiants/${id}/block`, { method: 'POST' });
       const json = await res.json();
       if (json.success) {
+        toast.info(json.message || 'Statut du compte étudiant mis à jour.');
         fetchEtudiants(searchQuery);
+      } else {
+        toast.error(json.error || 'Action impossible');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau.');
     }
   };
 
@@ -167,6 +185,56 @@ export const EtudiantsView: React.FC = () => {
     setShowEditModal(true);
   };
 
+  const handleExportCSV = () => {
+    if (etudiants.length === 0) {
+      toast.error('Aucun étudiant à exporter.');
+      return;
+    }
+
+    const headers = [
+      'Matricule',
+      'Nom',
+      'Prénom',
+      'Filière',
+      'Année Académique',
+      'Sexe',
+      'Date de Naissance',
+      'Lieu de Naissance',
+      'Téléphone',
+      'Email',
+      'Tuteur',
+      'Statut Compte'
+    ];
+
+    const rows = etudiants.map(e => [
+      `"${(e.matricule || '').replace(/"/g, '""')}"`,
+      `"${(e.nom || '').replace(/"/g, '""')}"`,
+      `"${(e.prenom || '').replace(/"/g, '""')}"`,
+      `"${((e as any).filiere_nom || '').replace(/"/g, '""')}"`,
+      `"${(e.annee_academique_nom || '').replace(/"/g, '""')}"`,
+      `"${(e.sexe || '').replace(/"/g, '""')}"`,
+      `"${(e.date_naissance || '').replace(/"/g, '""')}"`,
+      `"${(e.lieu_naissance || '').replace(/"/g, '""')}"`,
+      `"${(e.telephone || '').replace(/"/g, '""')}"`,
+      `"${(e.email || '').replace(/"/g, '""')}"`,
+      `"${(e.tuteur || '').replace(/"/g, '""')}"`,
+      `"${e.est_actif ? 'Actif' : 'Bloqué'}"`
+    ]);
+
+    const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const dateStr = new Date().toISOString().split('T')[0];
+    link.setAttribute('href', url);
+    link.setAttribute('download', `liste_etudiants_${dateStr}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`${etudiants.length} étudiant(s) exporté(s) au format CSV.`, 'Exportation Réussie');
+  };
+
   return (
     <div>
       {/* Header Bar with Search & Add Button */}
@@ -182,9 +250,14 @@ export const EtudiantsView: React.FC = () => {
           />
         </div>
 
-        <button onClick={() => setShowAddModal(true)} className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
-          <Plus size={16} /> Inscrire un étudiant
-        </button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button onClick={handleExportCSV} className="btn btn-secondary" style={{ whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Download size={16} /> Exporter CSV
+          </button>
+          <button onClick={() => setShowAddModal(true)} className="btn btn-primary" style={{ whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Plus size={16} /> Inscrire un étudiant
+          </button>
+        </div>
       </div>
 
       {/* Student List Table */}

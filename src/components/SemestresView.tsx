@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2, X } from 'lucide-react';
 import { Semestre } from '../types';
 import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
+import { useToast } from '../context/ToastContext';
 
 export const SemestresView: React.FC = () => {
+  const { toast } = useToast();
   const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [semestres, setSemestres] = useState<Semestre[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,12 +44,21 @@ export const SemestresView: React.FC = () => {
       const json = await res.json();
       if (json.success) {
         setShowModal(false);
+        toast.success(
+          editingItem
+            ? `Le semestre "${formData.nom}" a été mis à jour.`
+            : `Le semestre "${formData.nom}" (${formData.code}) a été créé avec succès !`,
+          editingItem ? 'Semestre Modifié' : 'Semestre Créé'
+        );
         setEditingItem(null);
         setFormData({ code: '', nom: '' });
         fetchSemestres();
+      } else {
+        toast.error(json.error || 'Erreur lors de l\'enregistrement');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau.');
     }
   };
 
@@ -57,8 +68,14 @@ export const SemestresView: React.FC = () => {
       message: `Voulez-vous vraiment supprimer le semestre "${semestre.nom}" (${semestre.code}) ? Il sera déplacé dans la corbeille.`,
       confirmText: 'Mettre en corbeille',
       onConfirm: async () => {
-        await fetch(`/api/admin/semestres/${semestre.id}`, { method: 'DELETE' });
-        fetchSemestres();
+        const res = await fetch(`/api/admin/semestres/${semestre.id}`, { method: 'DELETE' });
+        const json = await res.json();
+        if (json.success) {
+          toast.success(`Le semestre "${semestre.nom}" a été placé dans la corbeille.`);
+          fetchSemestres();
+        } else {
+          toast.error(json.error || 'Erreur lors de la suppression.');
+        }
       }
     });
   };

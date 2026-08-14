@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { RotateCcw, Trash2, AlertTriangle } from 'lucide-react';
 import { CorbeilleItem } from '../types';
 import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
+import { useToast } from '../context/ToastContext';
 
 export const CorbeilleView: React.FC = () => {
+  const { toast } = useToast();
   const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [items, setItems] = useState<CorbeilleItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,10 +31,14 @@ export const CorbeilleView: React.FC = () => {
       const res = await fetch(`/api/admin/corbeille/${id}/restore`, { method: 'POST' });
       const json = await res.json();
       if (json.success) {
+        toast.success("L'élément a été restauré avec succès dans son module d'origine !", 'Restauration Réussie');
         fetchCorbeille();
+      } else {
+        toast.error(json.error || "Impossible de restaurer cet élément.");
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau.');
     }
   };
 
@@ -42,8 +48,14 @@ export const CorbeilleView: React.FC = () => {
       message: `ATTENTION : Êtes-vous sûr de vouloir purger définitivement l'élément "${previewText}" (Table : ${item.table_origine}) ? Cette action supprime définitivement l'enregistrement de la base de données.`,
       confirmText: 'Purger définitivement',
       onConfirm: async () => {
-        await fetch(`/api/admin/corbeille/${item.id}/permanent`, { method: 'DELETE' });
-        fetchCorbeille();
+        const res = await fetch(`/api/admin/corbeille/${item.id}/permanent`, { method: 'DELETE' });
+        const json = await res.json();
+        if (json.success) {
+          toast.success("L'élément a été purgé définitivement de la base de données.");
+          fetchCorbeille();
+        } else {
+          toast.error(json.error || "Erreur lors de la purge.");
+        }
       }
     });
   };
@@ -54,8 +66,14 @@ export const CorbeilleView: React.FC = () => {
       message: `ATTENTION DANGER : Vous allez purger DÉFINITIVEMENT les ${items.length} élément(s) actuellement présents dans la corbeille. Tous ces enregistrements seront effacés de la base de données sans possibilité de restauration.`,
       confirmText: 'Vider toute la corbeille',
       onConfirm: async () => {
-        await fetch('/api/admin/corbeille/empty', { method: 'DELETE' });
-        fetchCorbeille();
+        const res = await fetch('/api/admin/corbeille/empty', { method: 'DELETE' });
+        const json = await res.json();
+        if (json.success) {
+          toast.success("La corbeille a été vidée intégralement.");
+          fetchCorbeille();
+        } else {
+          toast.error(json.error || "Erreur lors de la vidange.");
+        }
       }
     });
   };

@@ -492,10 +492,10 @@ function seedSchemaAndData(database: Database) {
     (1, 1, 150000.00, 'REC-2025-002'),
     (2, 2, 300000.00, 'REC-2025-003');`);
 
-  database.run(`INSERT INTO notes (etudiant_id, matiere_id, filiere_id, semestre_id, annee_academique_id, note) VALUES 
-    (1, 1, 1, 1, 2, 14.50),
-    (1, 2, 1, 1, 2, 16.00),
-    (1, 3, 1, 2, 2, 15.00);`);
+  database.run(`INSERT INTO notes (etudiant_id, matiere_id, filiere_id, semestre_id, annee_academique_id, note_classe, note_examen, note) VALUES 
+    (1, 1, 1, 1, 2, 14.00, 15.00, 14.60),
+    (1, 2, 1, 1, 2, 16.00, 16.00, 16.00),
+    (1, 3, 1, 2, 2, 15.00, 15.00, 15.00);`);
 
   database.run(`INSERT INTO historique (utilisateur_type, utilisateur_nom, action, details) VALUES 
     ('admin', 'Système', 'Initialisation', 'Base de données test_univ initialisée avec succès');`);

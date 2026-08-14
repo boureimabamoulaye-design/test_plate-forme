@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Filiere } from '../types';
 import { exportElementToPDF } from '../utils/pdfExport';
+import { useToast } from '../context/ToastContext';
 
 interface StudentSpaceProps {
   currentTab: string;
@@ -24,6 +25,7 @@ interface StudentSpaceProps {
 }
 
 export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout }) => {
+  const { toast } = useToast();
   const [token, setToken] = useState<string | null>(localStorage.getItem('student_token'));
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -74,6 +76,7 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
     }
 
     setExportingPdf(true);
+    toast.info('Génération du document PDF en cours...', 'Téléchargement');
     try {
       await exportElementToPDF(element, {
         filename: defaultFilename,
@@ -81,8 +84,10 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
         quality: 0.98,
         orientation: 'portrait'
       });
+      toast.success('Votre document PDF a été généré avec succès !', 'Export Réussi');
     } catch (err) {
       console.error('Erreur lors de l\'exportation PDF avec jsPDF / html2canvas:', err);
+      toast.warning('Impression directe du document en cours...');
       window.print();
     } finally {
       setExportingPdf(false);
@@ -202,6 +207,7 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
 
     if (newPassword.length < 6 || newPassword.length > 10) {
       setPassError('Le mot de passe doit comporter entre 6 et 10 caractères.');
+      toast.error('Le mot de passe doit comporter entre 6 et 10 caractères.', 'Erreur de Validation');
       return;
     }
 
@@ -219,11 +225,14 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
       if (json.success) {
         setPassSuccess(true);
         setNewPassword('');
+        toast.success('Votre mot de passe a été mis à jour avec succès !', 'Sécurité du Compte');
       } else {
         setPassError(json.error || 'Erreur lors de la modification.');
+        toast.error(json.error || 'Impossible de modifier le mot de passe.');
       }
     } catch (err) {
       setPassError('Erreur serveur.');
+      toast.error('Erreur de communication avec le serveur.');
     }
   };
 
@@ -609,90 +618,62 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
                 })()}
               </tbody>
 
-              {/* Tabular Footer Summary Rows (Compact) */}
-              {bulletinData?.moyennes && (
-                <tfoot style={{ borderTop: '2px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '11.5px' }}>
-                  <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
-                    <td colSpan={3} style={{ padding: '6px 8px', fontWeight: 700, textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#475569' }}>
-                      MOYENNE SEMESTRE 1 (S1) :
-                    </td>
-                    <td style={{ padding: '6px 8px', fontWeight: 800, textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '12.5px', color: '#0f172a' }}>
-                      {bulletinData.moyennes.moyS1} / 20
-                    </td>
-                    <td colSpan={3} style={{ padding: '6px 8px', textAlign: 'center', fontSize: '11px', fontWeight: 600 }}>
-                      {bulletinData.moyennes.moyS1 !== 'N/A' && Number(bulletinData.moyennes.moyS1) >= 10 ? 'S1 Validé' : 'S1 Ajourné'}
-                    </td>
-                  </tr>
+              {/* Tabular Footer with Automatic Dynamic Calculation only */}
+              {(() => {
+                const allNotes = bulletinData?.notes || [];
+                const filteredNotes = allNotes.filter((n: any) => {
+                  if (selectedSemestre === 'ALL') return true;
+                  return n.semestre_code === selectedSemestre || (n.semestre_nom && n.semestre_nom.toLowerCase().includes(selectedSemestre.toLowerCase()));
+                });
 
-                  <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
-                    <td colSpan={3} style={{ padding: '6px 8px', fontWeight: 700, textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#475569' }}>
-                      MOYENNE SEMESTRE 2 (S2) :
-                    </td>
-                    <td style={{ padding: '6px 8px', fontWeight: 800, textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '12.5px', color: '#0f172a' }}>
-                      {bulletinData.moyennes.moyS2} / 20
-                    </td>
-                    <td colSpan={3} style={{ padding: '6px 8px', textAlign: 'center', fontSize: '11px', fontWeight: 600 }}>
-                      {bulletinData.moyennes.moyS2 !== 'N/A' && Number(bulletinData.moyennes.moyS2) >= 10 ? 'S2 Validé' : 'S2 Ajourné'}
-                    </td>
-                  </tr>
+                if (filteredNotes.length === 0) return null;
 
-                  {bulletinData.moyennes.totalCreditsValides !== undefined && (
-                    <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
-                      <td colSpan={3} style={{ padding: '6px 8px', fontWeight: 700, textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#475569' }}>
-                        TOTAL CRÉDITS CAPITALISÉS :
+                let totalPondere = 0;
+                let totalCredits = 0;
+                let totalCreditsValides = 0;
+
+                filteredNotes.forEach((n: any) => {
+                  const nc = n.note_classe !== undefined && n.note_classe !== null ? Number(n.note_classe) : (n.note !== undefined ? Number(n.note) : 0);
+                  const ne = n.note_examen !== undefined && n.note_examen !== null ? Number(n.note_examen) : (n.note !== undefined ? Number(n.note) : 0);
+                  const mg = Number(((nc * 0.40) + (ne * 0.60)).toFixed(2));
+                  const cr = Number(n.credit) || 6;
+                  totalPondere += (mg * cr);
+                  totalCredits += cr;
+                  if (mg >= 10) {
+                    totalCreditsValides += cr;
+                  }
+                });
+
+                const moyenneAuto = totalCredits > 0 ? (totalPondere / totalCredits).toFixed(2) : '0.00';
+                const numMoy = Number(moyenneAuto);
+                const mentionAuto = numMoy >= 16 ? 'Très Bien' : numMoy >= 14 ? 'Bien' : numMoy >= 12 ? 'Assez Bien' : numMoy >= 10 ? 'Passable' : 'Ajourné';
+                const isAutoValide = numMoy >= 10;
+
+                return (
+                  <tfoot style={{ borderTop: '2px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '11.5px' }}>
+                    <tr style={{ backgroundColor: '#eff6ff', fontWeight: 800 }}>
+                      <td colSpan={3} style={{ padding: '8px 10px', textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#1e40af', fontSize: '12px' }}>
+                        MOYENNE & CRÉDITS (CALCUL AUTOMATIQUE) :
                       </td>
-                      <td style={{ padding: '6px 8px', fontWeight: 800, textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '12.5px', color: '#15803d' }}>
-                        {bulletinData.moyennes.totalCreditsValides} / {bulletinData.moyennes.totalCreditsPossibles || 60} ECTS
+                      <td style={{ padding: '8px 10px', textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '13.5px', color: isAutoValide ? '#15803d' : '#b91c1c', fontWeight: 900 }}>
+                        {moyenneAuto} / 20
                       </td>
-                      <td colSpan={3} style={{ padding: '6px 8px', textAlign: 'center', fontSize: '11px', fontWeight: 600, color: '#15803d' }}>
-                        Crédits Capitalisés
+                      <td style={{ padding: '8px 10px', textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '11.5px', color: '#1e40af', fontWeight: 700 }}>
+                        {totalCreditsValides} / {totalCredits} ECTS
+                      </td>
+                      <td style={{ padding: '8px 10px', textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '11px', fontWeight: 700 }}>
+                        {mentionAuto}
+                      </td>
+                      <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                        <span className={`badge ${isAutoValide ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: '11px', padding: '3px 10px' }}>
+                          {isAutoValide ? 'Validé' : 'Ajourné'}
+                        </span>
                       </td>
                     </tr>
-                  )}
-
-                  <tr style={{ backgroundColor: '#eff6ff', fontWeight: 800 }}>
-                    <td colSpan={3} style={{ padding: '8px 10px', textAlign: 'right', borderRight: '1px solid #cbd5e1', color: '#1e40af', fontSize: '12px' }}>
-                      MOYENNE GÉNÉRALE ANNUELLE :
-                    </td>
-                    <td style={{ padding: '8px 10px', textAlign: 'center', borderRight: '1px solid #cbd5e1', fontSize: '14px', color: '#1d4ed8' }}>
-                      {bulletinData.moyennes.moyAnnuelle} / 20
-                    </td>
-                    <td colSpan={3} style={{ padding: '8px 10px', textAlign: 'center' }}>
-                      <span className={`badge ${bulletinData.moyennes.decision === 'Admis' ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: '11px', padding: '3px 10px' }}>
-                        {bulletinData.moyennes.decision === 'Admis' ? `ADMIS (${bulletinData.moyennes.mention})` : `AJOURNÉ`}
-                      </span>
-                    </td>
-                  </tr>
-                </tfoot>
-              )}
+                  </tfoot>
+                );
+              })()}
             </table>
-          </div>
-
-          {/* Signatures & Cachet Block (Compact) */}
-          <div style={{
-            marginTop: 18,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            paddingTop: 12,
-            borderTop: '1px dashed #cbd5e1',
-            fontSize: 11,
-            color: '#475569',
-            flexWrap: 'wrap',
-            gap: 12
-          }}>
-            <div>
-              <div>Fait à Bamako, le {new Date().toLocaleDateString('fr-FR')}</div>
-              <div style={{ fontStyle: 'italic', marginTop: 2, color: '#64748b' }}>Document officiel délivré par le service des scolarités.</div>
-            </div>
-            <div style={{ textAlign: 'center', minWidth: 180 }}>
-              <div style={{ fontWeight: 700, textTransform: 'uppercase', color: '#0f172a', fontSize: 11 }}>
-                Le Directeur des Examens et de la Scolarité
-              </div>
-              <div style={{ height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontStyle: 'italic', fontSize: 10.5 }}>
-                [ Signature & Cachet Officiel ]
-              </div>
-            </div>
           </div>
 
           {/* Action Buttons */}

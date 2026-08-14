@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Plus, CheckCircle, Circle, Trash2, X } from 'lucide-react';
 import { AnneeAcademique } from '../types';
 import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
+import { useToast } from '../context/ToastContext';
 
 export const AnneesView: React.FC = () => {
+  const { toast } = useToast();
   const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [annees, setAnnees] = useState<AnneeAcademique[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,20 +40,31 @@ export const AnneesView: React.FC = () => {
       const json = await res.json();
       if (json.success) {
         setShowModal(false);
+        toast.success(`L'année académique "${libelle}" a été créée avec succès !`, 'Année Créée');
         setLibelle('');
         fetchAnnees();
+      } else {
+        toast.error(json.error || 'Erreur lors de la création');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau.');
     }
   };
 
   const handleActivate = async (id: number) => {
     try {
-      await fetch(`/api/admin/annees/${id}/activate`, { method: 'POST' });
-      fetchAnnees();
+      const res = await fetch(`/api/admin/annees/${id}/activate`, { method: 'POST' });
+      const json = await res.json();
+      if (json.success) {
+        toast.success("L'année académique a été définie comme active pour l'établissement !", 'Année Active');
+        fetchAnnees();
+      } else {
+        toast.error(json.error || "Impossible d'activer cette année.");
+      }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau.');
     }
   };
 
@@ -64,9 +77,10 @@ export const AnneesView: React.FC = () => {
         const res = await fetch(`/api/admin/annees/${annee.id}`, { method: 'DELETE' });
         const json = await res.json();
         if (json.success) {
+          toast.success(`L'année académique "${annee.libelle}" a été déplacée vers la corbeille.`);
           fetchAnnees();
         } else {
-          alert(json.error || 'Impossible de supprimer.');
+          toast.error(json.error || 'Impossible de supprimer.');
         }
       }
     });

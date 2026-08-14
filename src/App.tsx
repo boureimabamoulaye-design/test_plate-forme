@@ -19,8 +19,17 @@ import { CorbeilleView } from './components/CorbeilleView';
 
 import { StudentSpace } from './components/StudentSpace';
 import { AdminUser } from './types';
+import { ToastProvider } from './context/ToastContext';
 
 export default function App() {
+  return (
+    <ToastProvider>
+      <AppContent />
+    </ToastProvider>
+  );
+}
+
+function AppContent() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [activeSpace, setActiveSpace] = useState<'admin' | 'student'>('admin');
   const [adminTab, setAdminTab] = useState<string>('dashboard');

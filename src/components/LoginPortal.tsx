@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Lock, User, ShieldCheck, LogIn, GraduationCap, AlertCircle } from 'lucide-react';
 import { Filiere, AdminUser } from '../types';
 import campusBg from '../assets/images/campus_login_bg_1786668107952.jpg';
+import { useToast } from '../context/ToastContext';
 
 interface LoginPortalProps {
   onAdminLoginSuccess: (user: AdminUser) => void;
@@ -12,6 +13,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
   onAdminLoginSuccess,
   onStudentLoginSuccess,
 }) => {
+  const { toast } = useToast();
   const [role, setRole] = useState<'admin' | 'student'>('admin');
 
   // Admin states
@@ -56,6 +58,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
       const json = await res.json();
       if (json.success) {
         localStorage.setItem('admin_token', json.token);
+        toast.success(`Bienvenue dans l'espace d'administration, ${json.user?.nom || 'Admin'} !`, 'Connexion Réussie');
         onAdminLoginSuccess(json.user);
       } else {
         setAdminError(json.error || 'Identifiants administrateur incorrects.');
@@ -86,6 +89,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
       const json = await res.json();
       if (json.success) {
         localStorage.setItem('student_token', json.token);
+        toast.success('Bienvenue dans votre Espace Étudiant !', 'Connexion Réussie');
         onStudentLoginSuccess();
       } else {
         setStudentError(json.error || 'Identifiants étudiant incorrects.');

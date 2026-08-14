@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Save, CheckCircle2, AlertCircle, Trash2, Edit3, Search, Filter, X, Award, Check } from 'lucide-react';
 import { AnneeAcademique, Filiere, Semestre, Matiere } from '../types';
 import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
+import { useToast } from '../context/ToastContext';
 
 interface StudentGradeRow {
   id: number;
@@ -12,6 +13,7 @@ interface StudentGradeRow {
 }
 
 export const NotesView: React.FC = () => {
+  const { toast } = useToast();
   const { confirmDelete, DeleteConfirmationModal } = useDeleteConfirmation();
   const [annees, setAnnees] = useState<AnneeAcademique[]>([]);
   const [filieres, setFilieres] = useState<Filiere[]>([]);
@@ -158,10 +160,14 @@ export const NotesView: React.FC = () => {
       if (json.success) {
         setEditingStudent(null);
         setSaveSuccess(true);
+        toast.success(`Notes de ${editingStudent.nom} ${editingStudent.prenom} enregistrées avec succès !`, 'Notes Enregistrées');
         fetchGrid();
+      } else {
+        toast.error(json.error || 'Erreur lors de l\'enregistrement des notes.');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau lors de l\'enregistrement.');
     } finally {
       setModalSaving(false);
     }
@@ -185,9 +191,10 @@ export const NotesView: React.FC = () => {
         });
         const json = await res.json();
         if (json.success) {
+          toast.success(`Notes de l'étudiant ${st.nom} ${st.prenom} supprimées avec succès.`);
           fetchGrid();
         } else {
-          alert(json.error || 'Erreur lors de la suppression des notes.');
+          toast.error(json.error || 'Erreur lors de la suppression des notes.');
         }
       }
     });
@@ -231,10 +238,14 @@ export const NotesView: React.FC = () => {
       const json = await res.json();
       if (json.success) {
         setSaveSuccess(true);
+        toast.success('L\'ensemble des notes du semestre a été sauvegardé avec succès !', 'Sauvegarde Réussie');
         fetchGrid();
+      } else {
+        toast.error(json.error || 'Erreur lors de la sauvegarde des notes.');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Erreur réseau lors de la sauvegarde.');
     } finally {
       setSaving(false);
     }
@@ -257,9 +268,10 @@ export const NotesView: React.FC = () => {
         });
         const json = await res.json();
         if (json.success) {
+          toast.success('Toutes les notes de cette grille ont été effacées.');
           fetchGrid();
         } else {
-          alert(json.error || 'Erreur lors de la réinitialisation.');
+          toast.error(json.error || 'Erreur lors de la réinitialisation.');
         }
       }
     });
