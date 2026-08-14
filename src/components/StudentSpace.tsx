@@ -327,10 +327,6 @@ export const StudentSpace: React.FC<StudentSpaceProps> = ({ currentTab, onLogout
               Accéder à Mon Espace
             </button>
           </form>
-
-          <div style={{ marginTop: 20, textAlign: 'center', fontSize: 12, color: '#94a3b8' }}>
-            Comptes de démonstration : ETU-2025-001 / etudiant123
-          </div>
         </div>
       </div>
     );
